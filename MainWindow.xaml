@@ -6,36 +6,81 @@
         xmlns:local="clr-namespace:RecluseEdit"
         xmlns:controls="clr-namespace:RecluseEdit.UI.Controls"
         xmlns:models="clr-namespace:RecluseEdit.Core.Models"
+        xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
-        Title="RecluseEdit - Web Application Editor" 
+        Title="RecluseEdit - Web Application Editor"
         Icon="pack://application:,,,/Assets/app.ico"
-        Height="760" Width="1180"
-        MinHeight="450" MinWidth="650"
+        Height="780" Width="1240"
+        MinHeight="480" MinWidth="720"
         WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="False"
         Background="{DynamicResource BgPrimary}"
         Foreground="{DynamicResource FgPrimary}">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="36"
+                            ResizeBorderThickness="6"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
         <Style x:Key="BottomTabRadioStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource FgSecondary}" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Margin" Value="2,1" />
-            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Padding" Value="10,5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="b" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="b" Background="Transparent" CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Indicator" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource AccentBlue}" Visibility="Collapsed" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="{DynamicResource BgPrimary}" />
-                                <Setter Property="Foreground" Value="{DynamicResource FgPrimary}" />
+                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource FgAccent}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="{DynamicResource BgHover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ActivityBarBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ActivityBarFg}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border x:Name="ActiveBar" Width="3" HorizontalAlignment="Left" Margin="0,6" CornerRadius="0,2,2,0" Background="{DynamicResource AccentBlue}" Visibility="Collapsed" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ActivityBarSelected}" />
+                                <Setter Property="Background" Value="{DynamicResource BgHover}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource ActivityBarSelected}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -71,661 +116,793 @@
         <KeyBinding Modifiers="Control" Key="I" Command="{x:Static local:MainWindow.AiInlinePromptCommand}" />
     </Window.InputBindings>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- 0. Menu -->
-            <RowDefinition Height="Auto" /> <!-- 1. Toolbar -->
-            <RowDefinition Height="Auto" /> <!-- 2. Tab Strip -->
-            <RowDefinition Height="*" />    <!-- 3. Workspace / Editor Viewport -->
-            <RowDefinition Height="Auto" /> <!-- 4. Status Bar -->
-        </Grid.RowDefinitions>
+    <Border x:Name="WindowOuterBorder" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                        <Setter Property="Padding" Value="6" />
+                        <Setter Property="BorderThickness" Value="0" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
 
-        <!-- 0. Menu Bar + License Badge -->
-        <Grid Grid.Row="0" Background="{DynamicResource BgTertiary}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="36" />   <!-- 0. Integrated Modern Title Bar + Menu -->
+                <RowDefinition Height="Auto" /> <!-- 1. Compact Action Toolbar -->
+                <RowDefinition Height="Auto" /> <!-- 2. Sleek Tab Strip -->
+                <RowDefinition Height="*" />    <!-- 3. Workspace / Editor / Browser Viewport -->
+                <RowDefinition Height="Auto" /> <!-- 4. Status Bar -->
+            </Grid.RowDefinitions>
 
-            <Menu x:Name="MainMenu" Grid.Column="0" Background="Transparent">
-                <MenuItem Header="_File">
-                    <MenuItem Header="New _Project..." InputGestureText="Ctrl+Shift+N" Click="OnNewProjectClick" />
-                    <MenuItem Header="_New File" InputGestureText="Ctrl+N" Click="OnNewFileClick" />
-                    <MenuItem Header="_Open File..." InputGestureText="Ctrl+O" Click="OnOpenFileClick" />
-                    <MenuItem Header="Open _Folder..." InputGestureText="Ctrl+K, Ctrl+O" Command="{x:Static local:MainWindow.OpenFolderCommand}" />
-                    <Separator Background="{DynamicResource BorderDark}" />
-                    <MenuItem Header="_Save" InputGestureText="Ctrl+S" Click="OnSaveFileClick" />
-                    <MenuItem Header="Save _As..." InputGestureText="Ctrl+Shift+S" Click="OnSaveAsFileClick" />
-                    <MenuItem Header="Save A_ll" Click="OnSaveAllClick" />
-                    <Separator Background="{DynamicResource BorderDark}" />
-                    <MenuItem Header="_Close Tab" InputGestureText="Ctrl+W" Click="OnCloseTabClick" />
-                    <MenuItem Header="Close _All Tabs" Click="OnCloseAllTabsClick" />
-                    <Separator Background="{DynamicResource BorderDark}" />
-                    <MenuItem Header="E_xit" Click="OnExitClick" />
-                </MenuItem>
-            <MenuItem Header="_Edit">
-                <MenuItem Header="_Undo" InputGestureText="Ctrl+Z" Click="OnUndoClick" />
-                <MenuItem Header="_Redo" InputGestureText="Ctrl+Y" Click="OnRedoClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="Cu_t" InputGestureText="Ctrl+X" Click="OnCutClick" />
-                <MenuItem Header="_Copy" InputGestureText="Ctrl+C" Click="OnCopyClick" />
-                <MenuItem Header="_Paste" InputGestureText="Ctrl+V" Click="OnPasteClick" />
-                <MenuItem Header="Select _All" InputGestureText="Ctrl+A" Click="OnSelectAllClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_Find..." InputGestureText="Ctrl+F" Click="OnFindClick" />
-                <MenuItem Header="_Replace..." InputGestureText="Ctrl+H" Click="OnReplaceClick" />
-                <MenuItem Header="_Go to Line..." InputGestureText="Ctrl+G" Click="OnGoToLineClick" />
-                <MenuItem Header="Go to _Symbol..." InputGestureText="Ctrl+Shift+O" Click="OnGoToSymbolClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_Format Document" InputGestureText="Shift+Alt+F" Click="OnFormatDocumentClick" />
-                <MenuItem x:Name="MenuFormatOnSave" Header="Format on _Save" IsCheckable="True" IsChecked="False" Click="OnToggleFormatOnSaveClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="AI _Code Review" InputGestureText="Ctrl+Shift+R" Click="OnAiCodeReviewClick" />
-                <MenuItem Header="AI _Inline Generation..." InputGestureText="Ctrl+I" Click="OnAiInlinePromptClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_Line Operations">
-                    <MenuItem Header="Toggle Line _Comment" InputGestureText="Ctrl+/" Click="OnToggleCommentClick" />
-                    <MenuItem Header="_Move Line Up" InputGestureText="Alt+Up" Click="OnMoveLineUpClick" />
-                    <MenuItem Header="Move Line _Down" InputGestureText="Alt+Down" Click="OnMoveLineDownClick" />
-                    <MenuItem Header="_Duplicate Line Down" InputGestureText="Shift+Alt+Down" Click="OnDuplicateLineDownClick" />
-                    <MenuItem Header="Duplicate Line _Up" InputGestureText="Shift+Alt+Up" Click="OnDuplicateLineUpClick" />
-                    <MenuItem Header="_Delete Line" InputGestureText="Ctrl+Shift+K" Click="OnDeleteLineClick" />
-                    <MenuItem Header="_Join Lines" InputGestureText="Ctrl+J" Click="OnJoinLinesClick" />
-                    <Separator Background="{DynamicResource BorderDark}" />
-                    <MenuItem Header="Transform to _UPPERCASE" InputGestureText="Ctrl+Shift+U" Click="OnTransformUppercaseClick" />
-                    <MenuItem Header="Transform to _lowercase" InputGestureText="Ctrl+U" Click="OnTransformLowercaseClick" />
-                    <MenuItem Header="_Sort Lines" Click="OnSortLinesClick" />
-                    <MenuItem Header="_Trim Trailing Whitespace" Click="OnTrimTrailingWhitespaceClick" />
-                </MenuItem>
-            </MenuItem>
-            <MenuItem Header="_View">
-                <MenuItem Header="_Command Palette..." InputGestureText="Ctrl+Shift+P" Click="OnCommandPaletteClick" />
-                <MenuItem Header="Color _Theme..." InputGestureText="Ctrl+K, Ctrl+T" Click="OnSelectThemeClick" />
-                <MenuItem Header="Toggle _Zen Mode" InputGestureText="Ctrl+K, Z" Click="OnToggleZenModeClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem x:Name="MenuLivePreview" Header="Live _Preview" InputGestureText="Ctrl+Shift+V" IsCheckable="True" IsChecked="False" Click="OnToggleLivePreviewClick" />
-                <MenuItem Header="_Web Console" Click="OnMenuWebConsoleClick" />
-                <MenuItem Header="_Problems" Click="OnMenuProblemsClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_Explorer" InputGestureText="Ctrl+Shift+E" Click="OnMenuExplorerClick" />
-                <MenuItem Header="_Source Control" InputGestureText="Ctrl+Shift+G" Click="OnMenuSourceControlClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem x:Name="MenuSidebar" Header="Toggle _Sidebar" InputGestureText="Ctrl+B" IsCheckable="True" IsChecked="True" Click="OnToggleSidebarClick" />
-                <MenuItem x:Name="MenuRightPane" Header="Toggle _AI Chat / Side Panels" InputGestureText="Ctrl+Alt+A" IsCheckable="True" IsChecked="True" Click="OnToggleAiChatClick" />
-                <MenuItem x:Name="MenuTerminal" Header="Toggle _Terminal" InputGestureText="Ctrl+`" IsCheckable="True" IsChecked="True" Click="OnToggleTerminalClick" />
-                <MenuItem x:Name="MenuWordWrap" Header="Word _Wrap" IsCheckable="True" Click="OnToggleWordWrapClick" />
-                <MenuItem x:Name="MenuLineNumbers" Header="_Line Numbers" IsCheckable="True" IsChecked="True" Click="OnToggleLineNumbersClick" />
-            </MenuItem>
-            <MenuItem x:Name="MenuThemes" Header="_Themes" SubmenuOpened="OnMenuThemesSubmenuOpened">
-                <MenuItem Header="Color _Theme..." InputGestureText="Ctrl+K, Ctrl+T" Click="OnSelectThemeClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-            </MenuItem>
-            <MenuItem Header="E_xtensions">
-                <MenuItem Header="_Manage Extensions..." Click="OnManageExtensionsClick" />
-                <MenuItem Header="Open Extensions _Folder" Click="OnOpenExtensionsFolderClick" />
-            </MenuItem>
-            <MenuItem Header="_Help">
-                <MenuItem Header="_Keyboard Shortcuts" InputGestureText="Ctrl+K, Ctrl+S" Click="OnKeyboardShortcutsClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_Check for Updates..." Click="OnCheckForUpdatesClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem x:Name="MenuLicense" Header="🔑 License (Trial)…" Click="OnMenuLicenseClick" />
-                <Separator Background="{DynamicResource BorderDark}" />
-                <MenuItem Header="_About RecluseEdit" Click="OnAboutClick" />
-            </MenuItem>
-        </Menu>
+            <!-- 0. Integrated Modern Title Bar + Menu + Quick Search Pill + Caption Buttons -->
+            <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-        <!-- License tier badge — right side of menu row -->
-        <Border x:Name="BadgeLicenseTitleBar" Grid.Column="1"
-                Background="#7F6000" CornerRadius="4"
-                Padding="8,3" Margin="4,3" VerticalAlignment="Center"
-                Cursor="Hand" ToolTip="License status — click to manage"
-                MouseLeftButtonUp="OnBadgeLicenseClicked">
-            <TextBlock Foreground="White" FontSize="11" FontWeight="SemiBold"
-                       Text="⏳ TRIAL"/>
-        </Border>
+                    <!-- Left: Brand Icon + Menu -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Image Source="pack://application:,,,/Assets/app.png" Width="16" Height="16" Margin="2,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
 
-        </Grid>
-
-        <!-- 1. Quick Action Toolbar -->
-        <Border x:Name="MainToolbar" Grid.Row="1" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1" Padding="6,4">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="BtnToggleSidebar" Style="{StaticResource ToolbarButtonStyle}" Click="OnToggleSidebarClick" ToolTip="Toggle Sidebar (Ctrl+B)">
-                    <TextBlock Text="☰ Explorer" />
-                </Button>
-
-                <Rectangle Width="1" Fill="{DynamicResource BorderDark}" Margin="6,2" />
-
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnNewFileClick" ToolTip="New File (Ctrl+N)">
-                    <TextBlock Text="📄 New" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnOpenFileClick" ToolTip="Open File (Ctrl+O)">
-                    <TextBlock Text="📄 Open File" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnOpenFolderClick" ToolTip="Open Project Folder (Ctrl+K, Ctrl+O)">
-                    <TextBlock Text="📁 Open Folder" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnSaveFileClick" ToolTip="Save File (Ctrl+S)">
-                    <TextBlock Text="💾 Save" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnSaveAllClick" ToolTip="Save All">
-                    <TextBlock Text="💾 Save All" />
-                </Button>
-
-                <Rectangle Width="1" Fill="{DynamicResource BorderDark}" Margin="6,2" />
-
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnFindClick" ToolTip="Find (Ctrl+F)">
-                    <TextBlock Text="🔍 Find" />
-                </Button>
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnReplaceClick" ToolTip="Replace (Ctrl+H)">
-                    <TextBlock Text="🔄 Replace" />
-                </Button>
-
-                <Rectangle Width="1" Fill="{DynamicResource BorderDark}" Margin="6,2" />
-
-                <Primitives:ToggleButton xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-                                         x:Name="BtnWordWrap" 
-                                         Content="Wrap" 
-                                         ToolTip="Toggle Word Wrap"
-                                         Padding="8,4" Margin="2,1"
-                                         FontSize="12"
-                                         Click="OnToolbarWordWrapClick" />
-
-                <Primitives:ToggleButton xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-                                         x:Name="BtnLineNumbers" 
-                                         Content="123" 
-                                         IsChecked="True"
-                                         ToolTip="Toggle Line Numbers"
-                                         Padding="8,4" Margin="2,1"
-                                         FontSize="12"
-                                         Click="OnToolbarLineNumbersClick" />
-
-                <Primitives:ToggleButton xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-                                         x:Name="BtnToggleAiChat" 
-                                         Content="🤖 AI Chat" 
-                                         IsChecked="True"
-                                         ToolTip="Toggle AI Chat (Ctrl+Alt+A)"
-                                         Padding="8,4" Margin="2,1"
-                                         FontSize="12"
-                                         Click="OnToggleAiChatClick" />
-
-                <Primitives:ToggleButton xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-                                         x:Name="BtnToggleTerminal" 
-                                         Content="💻 Terminal" 
-                                         IsChecked="True"
-                                         ToolTip="Toggle Terminal (Ctrl+`)"
-                                         Padding="8,4" Margin="2,1"
-                                         FontSize="12"
-                                         Click="OnToolbarTerminalClick" />
-
-                <Primitives:ToggleButton xmlns:Primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
-                                         x:Name="BtnLivePreview" 
-                                         Content="🌐 Live Preview" 
-                                         IsChecked="False"
-                                         ToolTip="Toggle Live Preview (Ctrl+Shift+V)"
-                                         Padding="8,4" Margin="2,1"
-                                         FontSize="12"
-                                         Click="OnToggleLivePreviewClick" />
-
-                <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnFormatDocumentClick" ToolTip="Format Document (Shift+Alt+F)">
-                    <TextBlock Text="✨ Format" />
-                </Button>
-
-                <Rectangle Width="1" Fill="{DynamicResource BorderDark}" Margin="6,2" />
-
-                <TextBlock Text="Language:" VerticalAlignment="Center" Foreground="{DynamicResource FgSecondary}" Margin="4,0,6,0" FontSize="12" />
-                <ComboBox x:Name="CmbLanguage" 
-                          Style="{DynamicResource DarkComboBoxStyle}" 
-                          Width="130" 
-                          DisplayMemberPath="DisplayName" 
-                          SelectionChanged="OnLanguageChanged" />
-            </StackPanel>
-        </Border>
-
-        <!-- 2. Tab Strip -->
-        <Border Grid.Row="2" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal">
-                        <ItemsControl x:Name="TabItemsControl">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="TabBorder"
-                                            Background="{DynamicResource BgTertiary}" 
-                                            BorderBrush="{DynamicResource BorderDark}" 
-                                            BorderThickness="0,0,1,0"
-                                            Padding="12,7"
-                                            Cursor="Hand"
-                                            MouseLeftButtonDown="OnTabClicked"
-                                            MouseDown="OnTabMouseDown">
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="Close" Click="OnMenuCloseTabClick" />
-                                                <MenuItem Header="Close Other Tabs" Click="OnMenuCloseOtherTabsClick" />
-                                                <MenuItem Header="Close Tabs to the Right" Click="OnMenuCloseRightTabsClick" />
-                                                <Separator Background="{DynamicResource BorderDark}" />
-                                                <MenuItem Header="Copy Full Path" Click="OnMenuCopyFullPathClick" />
-                                                <MenuItem Header="Reveal in File Explorer" Click="OnMenuRevealInExplorerClick" />
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" 
-                                                       Foreground="{DynamicResource FgPrimary}" 
-                                                       FontSize="12"
-                                                       VerticalAlignment="Center" />
-                                            <Button Style="{DynamicResource TabCloseButtonStyle}" 
-                                                    ToolTip="Close Tab (Ctrl+W)"
-                                                    Click="OnCloseTabButtonClicked" />
-                                        </StackPanel>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                            <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource BgPrimary}" />
-                                            <Setter TargetName="TabBorder" Property="BorderThickness" Value="0,2,1,0" />
-                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentBlue}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- New Tab Button -->
-                        <Button Style="{DynamicResource ToolbarButtonStyle}" 
-                                Content="+" 
-                                FontSize="15" 
-                                FontWeight="SemiBold"
-                                Padding="8,2" 
-                                Margin="4,2"
-                                ToolTip="New Document (Ctrl+N)" 
-                                Click="OnNewFileClick" />
+                        <Menu x:Name="MainMenu" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <MenuItem Header="_File">
+                                <MenuItem Header="New _Project..." InputGestureText="Ctrl+Shift+N" Click="OnNewProjectClick" />
+                                <MenuItem Header="_New File" InputGestureText="Ctrl+N" Click="OnNewFileClick" />
+                                <MenuItem Header="_Open File..." InputGestureText="Ctrl+O" Click="OnOpenFileClick" />
+                                <MenuItem Header="Open _Folder..." InputGestureText="Ctrl+K, Ctrl+O" Command="{x:Static local:MainWindow.OpenFolderCommand}" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Save" InputGestureText="Ctrl+S" Click="OnSaveFileClick" />
+                                <MenuItem Header="Save _As..." InputGestureText="Ctrl+Shift+S" Click="OnSaveAsFileClick" />
+                                <MenuItem Header="Save A_ll" Click="OnSaveAllClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Close Tab" InputGestureText="Ctrl+W" Click="OnCloseTabClick" />
+                                <MenuItem Header="Close _All Tabs" Click="OnCloseAllTabsClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="E_xit" Click="OnExitClick" />
+                            </MenuItem>
+                            <MenuItem Header="_Edit">
+                                <MenuItem Header="_Undo" InputGestureText="Ctrl+Z" Click="OnUndoClick" />
+                                <MenuItem Header="_Redo" InputGestureText="Ctrl+Y" Click="OnRedoClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="Cu_t" InputGestureText="Ctrl+X" Click="OnCutClick" />
+                                <MenuItem Header="_Copy" InputGestureText="Ctrl+C" Click="OnCopyClick" />
+                                <MenuItem Header="_Paste" InputGestureText="Ctrl+V" Click="OnPasteClick" />
+                                <MenuItem Header="Select _All" InputGestureText="Ctrl+A" Click="OnSelectAllClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Find..." InputGestureText="Ctrl+F" Click="OnFindClick" />
+                                <MenuItem Header="_Replace..." InputGestureText="Ctrl+H" Click="OnReplaceClick" />
+                                <MenuItem Header="_Go to Line..." InputGestureText="Ctrl+G" Click="OnGoToLineClick" />
+                                <MenuItem Header="Go to _Symbol..." InputGestureText="Ctrl+Shift+O" Click="OnGoToSymbolClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Format Document" InputGestureText="Shift+Alt+F" Click="OnFormatDocumentClick" />
+                                <MenuItem x:Name="MenuFormatOnSave" Header="Format on _Save" IsCheckable="True" IsChecked="False" Click="OnToggleFormatOnSaveClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="AI _Code Review" InputGestureText="Ctrl+Shift+R" Click="OnAiCodeReviewClick" />
+                                <MenuItem Header="AI _Inline Generation..." InputGestureText="Ctrl+I" Click="OnAiInlinePromptClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Line Operations">
+                                    <MenuItem Header="Toggle Line _Comment" InputGestureText="Ctrl+/" Click="OnToggleCommentClick" />
+                                    <MenuItem Header="_Move Line Up" InputGestureText="Alt+Up" Click="OnMoveLineUpClick" />
+                                    <MenuItem Header="Move Line _Down" InputGestureText="Alt+Down" Click="OnMoveLineDownClick" />
+                                    <MenuItem Header="_Duplicate Line Down" InputGestureText="Shift+Alt+Down" Click="OnDuplicateLineDownClick" />
+                                    <MenuItem Header="Duplicate Line _Up" InputGestureText="Shift+Alt+Up" Click="OnDuplicateLineUpClick" />
+                                    <MenuItem Header="_Delete Line" InputGestureText="Ctrl+Shift+K" Click="OnDeleteLineClick" />
+                                    <MenuItem Header="_Join Lines" InputGestureText="Ctrl+J" Click="OnJoinLinesClick" />
+                                    <Separator Background="{DynamicResource BorderDark}" />
+                                    <MenuItem Header="Transform to _UPPERCASE" InputGestureText="Ctrl+Shift+U" Click="OnTransformUppercaseClick" />
+                                    <MenuItem Header="Transform to _lowercase" InputGestureText="Ctrl+U" Click="OnTransformLowercaseClick" />
+                                    <MenuItem Header="_Sort Lines" Click="OnSortLinesClick" />
+                                    <MenuItem Header="_Trim Trailing Whitespace" Click="OnTrimTrailingWhitespaceClick" />
+                                </MenuItem>
+                            </MenuItem>
+                            <MenuItem Header="_View">
+                                <MenuItem Header="_Command Palette..." InputGestureText="Ctrl+Shift+P" Click="OnCommandPaletteClick" />
+                                <MenuItem Header="Color _Theme..." InputGestureText="Ctrl+K, Ctrl+T" Click="OnSelectThemeClick" />
+                                <MenuItem Header="Toggle _Zen Mode" InputGestureText="Ctrl+K, Z" Click="OnToggleZenModeClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem x:Name="MenuLivePreview" Header="Inbuilt _Browser &amp; Live Preview" InputGestureText="Ctrl+Shift+V" IsCheckable="True" IsChecked="False" Click="OnToggleLivePreviewClick" />
+                                <MenuItem Header="_Web Console" Click="OnMenuWebConsoleClick" />
+                                <MenuItem Header="_Problems" Click="OnMenuProblemsClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Explorer" InputGestureText="Ctrl+Shift+E" Click="OnMenuExplorerClick" />
+                                <MenuItem Header="_Source Control" InputGestureText="Ctrl+Shift+G" Click="OnMenuSourceControlClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem x:Name="MenuSidebar" Header="Toggle _Sidebar" InputGestureText="Ctrl+B" IsCheckable="True" IsChecked="True" Click="OnToggleSidebarClick" />
+                                <MenuItem x:Name="MenuRightPane" Header="Toggle _AI Chat / Side Panels" InputGestureText="Ctrl+Alt+A" IsCheckable="True" IsChecked="True" Click="OnToggleAiChatClick" />
+                                <MenuItem x:Name="MenuTerminal" Header="Toggle _Terminal" InputGestureText="Ctrl+`" IsCheckable="True" IsChecked="True" Click="OnToggleTerminalClick" />
+                                <MenuItem x:Name="MenuWordWrap" Header="Word _Wrap" IsCheckable="True" Click="OnToggleWordWrapClick" />
+                                <MenuItem x:Name="MenuLineNumbers" Header="_Line Numbers" IsCheckable="True" IsChecked="True" Click="OnToggleLineNumbersClick" />
+                            </MenuItem>
+                            <MenuItem x:Name="MenuThemes" Header="_Themes" SubmenuOpened="OnMenuThemesSubmenuOpened">
+                                <MenuItem Header="Color _Theme..." InputGestureText="Ctrl+K, Ctrl+T" Click="OnSelectThemeClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                            </MenuItem>
+                            <MenuItem Header="E_xtensions">
+                                <MenuItem Header="_Manage Extensions..." Click="OnManageExtensionsClick" />
+                                <MenuItem Header="Open Extensions _Folder" Click="OnOpenExtensionsFolderClick" />
+                            </MenuItem>
+                            <MenuItem Header="_Help">
+                                <MenuItem Header="_Keyboard Shortcuts" InputGestureText="Ctrl+K, Ctrl+S" Click="OnKeyboardShortcutsClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_Check for Updates..." Click="OnCheckForUpdatesClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem x:Name="MenuLicense" Header="🔑 License (Trial)…" Click="OnMenuLicenseClick" />
+                                <Separator Background="{DynamicResource BorderDark}" />
+                                <MenuItem Header="_About RecluseEdit" Click="OnAboutClick" />
+                            </MenuItem>
+                        </Menu>
                     </StackPanel>
-                </ScrollViewer>
 
-                <!-- Markdown-Only Split Preview Button in Tab Strip -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Button x:Name="BtnMarkdownPreview" 
-                            Content="📖 Markdown Preview" 
-                            ToolTip="Open Live Markdown Preview in Split Pane (Ctrl+Shift+V)"
-                            Style="{DynamicResource ToolbarButtonStyle}"
-                            Background="#0E639C"
-                            Foreground="#FFFFFF"
-                            FontWeight="SemiBold"
-                            Padding="8,3"
-                            Visibility="Collapsed"
-                            Click="OnMarkdownPreviewButtonClick" />
-                </StackPanel>
-            </Grid>
-        </Border>
+                    <!-- Center: Clickable Quick Command Search Pill -->
+                    <Border Grid.Column="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Width="340" Height="24"
+                            Margin="16,0"
+                            Background="{DynamicResource BgPrimary}"
+                            BorderBrush="{DynamicResource BorderLight}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Cursor="Hand"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="Quick Open Files (Ctrl+P) or Command Palette (Ctrl+Shift+P)"
+                            MouseLeftButtonUp="OnSearchPillClick">
+                        <Grid Margin="10,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0" Data="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
+                                  Fill="{DynamicResource FgMuted}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="TxtTitleBarSearch" Grid.Column="1" Text="RecluseEdit — Search files or commands"
+                                       Foreground="{DynamicResource FgSecondary}" FontSize="11.5"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="2" Background="{DynamicResource BgTertiary}" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
+                                <TextBlock Text="Ctrl+P" Foreground="{DynamicResource FgMuted}" FontSize="10" />
+                            </Border>
+                        </Grid>
+                    </Border>
 
-        <!-- 3. Workspace / Editor Viewport -->
-        <Grid Grid.Row="3">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="ColActivityBar" Width="46" /> <!-- 0. Activity Bar -->
-                <ColumnDefinition x:Name="ColSidebar" Width="240" MinWidth="140" /> <!-- 1. Sidebar -->
-                <ColumnDefinition x:Name="ColSplitter" Width="Auto" /> <!-- 2. Left Splitter -->
-                <ColumnDefinition Width="*" /> <!-- 3. Editor & Terminal -->
-                <ColumnDefinition x:Name="ColRightSplitter" Width="Auto" /> <!-- 4. Right Splitter -->
-                <ColumnDefinition x:Name="ColRightPane" Width="380" MinWidth="260" /> <!-- 5. Side Panels -->
-            </Grid.ColumnDefinitions>
+                    <!-- Right: License Tier Badge + Custom Window Caption Buttons -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="BadgeLicenseTitleBar"
+                                Background="#7F6000" CornerRadius="5"
+                                Padding="8,3" Margin="4,0,8,0" VerticalAlignment="Center"
+                                Cursor="Hand" ToolTip="License status — click to manage"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                MouseLeftButtonUp="OnBadgeLicenseClicked">
+                            <TextBlock Foreground="White" FontSize="10.5" FontWeight="SemiBold"
+                                       Text="⏳ TRIAL"/>
+                        </Border>
 
-            <!-- 0. Activity Bar -->
-            <Border Grid.Column="0" Background="{DynamicResource ActivityBarBg}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,1,0">
-                <StackPanel Orientation="Vertical">
-                    <Button x:Name="BtnActivityExplorer" 
-                            Style="{StaticResource ToolbarButtonStyle}" 
-                            Width="44" Height="42" Padding="0" 
-                            ToolTip="Explorer (Ctrl+Shift+E)" 
-                            Click="OnActivityExplorerClick">
-                        <TextBlock Text="📁" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Button>
-                    <Button x:Name="BtnActivitySourceControl" 
-                            Style="{StaticResource ToolbarButtonStyle}" 
-                            Width="44" Height="42" Padding="0" 
-                            ToolTip="Source Control (Ctrl+Shift+G)" 
-                            Click="OnActivitySourceControlClick">
-                        <TextBlock Text="🌿" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Button>
-                </StackPanel>
+                        <Button Style="{StaticResource TitleBarButtonStyle}"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="Minimize"
+                                Click="OnWindowMinimizeClick">
+                            <Path Data="M0,5 L10,5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" Width="10" Height="10" VerticalAlignment="Center"/>
+                        </Button>
+                        <Button x:Name="BtnMaximizeRestore" Style="{StaticResource TitleBarButtonStyle}"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="Maximize / Restore"
+                                Click="OnWindowMaximizeRestoreClick">
+                            <Path Data="M1,1 L9,1 L9,9 L1,9 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" Width="10" Height="10" VerticalAlignment="Center"/>
+                        </Button>
+                        <Button Style="{StaticResource TitleBarCloseButtonStyle}"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="Close"
+                                Click="OnWindowCloseClick">
+                            <Path Data="M1,1 L9,9 M9,1 L1,9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" Width="10" Height="10" VerticalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <!-- 1. Left Sidebar: Explorer or Source Control -->
-            <Border Grid.Column="1" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,1,0">
+            <!-- 1. Quick Action Toolbar -->
+            <Border x:Name="MainToolbar" Grid.Row="1" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1" Padding="8,4">
                 <Grid>
-                    <!-- Explorer View -->
-                    <Grid x:Name="ViewExplorer" Visibility="Visible">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnToggleSidebar" Style="{StaticResource ToolbarButtonStyle}" Click="OnToggleSidebarClick" ToolTip="Toggle Sidebar (Ctrl+B)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M3,4 H17 V16 H3 Z M8,4 V16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" Width="13" Height="13" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Explorer" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDark}" Margin="6,0" />
+
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnNewFileClick" ToolTip="New File (Ctrl+N)">
+                            <TextBlock Text="+ New" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnOpenFileClick" ToolTip="Open File (Ctrl+O)">
+                            <TextBlock Text="Open" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnOpenFolderClick" ToolTip="Open Project Folder (Ctrl+K, Ctrl+O)">
+                            <TextBlock Text="Folder" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnSaveFileClick" ToolTip="Save File (Ctrl+S)">
+                            <TextBlock Text="Save" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnSaveAllClick" ToolTip="Save All">
+                            <TextBlock Text="Save All" />
+                        </Button>
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDark}" Margin="6,0" />
+
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnFindClick" ToolTip="Find (Ctrl+F)">
+                            <TextBlock Text="Find" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnReplaceClick" ToolTip="Replace (Ctrl+H)">
+                            <TextBlock Text="Replace" />
+                        </Button>
+                        <Button Style="{StaticResource ToolbarButtonStyle}" Click="OnFormatDocumentClick" ToolTip="Format Document (Shift+Alt+F)">
+                            <TextBlock Text="✨ Format" />
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Primitives:ToggleButton x:Name="BtnWordWrap"
+                                                 Style="{StaticResource ToolbarToggleButtonStyle}"
+                                                 Content="Wrap"
+                                                 ToolTip="Toggle Word Wrap"
+                                                 Click="OnToolbarWordWrapClick" />
+
+                        <Primitives:ToggleButton x:Name="BtnLineNumbers"
+                                                 Style="{StaticResource ToolbarToggleButtonStyle}"
+                                                 Content="123"
+                                                 IsChecked="True"
+                                                 ToolTip="Toggle Line Numbers"
+                                                 Click="OnToolbarLineNumbersClick" />
+
+                        <Primitives:ToggleButton x:Name="BtnToggleAiChat"
+                                                 Style="{StaticResource ToolbarToggleButtonStyle}"
+                                                 Content="✨ AI Panel"
+                                                 IsChecked="True"
+                                                 ToolTip="Toggle AI Chat / Side Panels (Ctrl+Alt+A)"
+                                                 Click="OnToggleAiChatClick" />
+
+                        <Primitives:ToggleButton x:Name="BtnToggleTerminal"
+                                                 Style="{StaticResource ToolbarToggleButtonStyle}"
+                                                 Content=">_ Terminal"
+                                                 IsChecked="True"
+                                                 ToolTip="Toggle Terminal (Ctrl+`)"
+                                                 Click="OnToolbarTerminalClick" />
+
+                        <Primitives:ToggleButton x:Name="BtnLivePreview"
+                                                 Style="{StaticResource ToolbarToggleButtonStyle}"
+                                                 Content="🌐 Browser / Preview"
+                                                 IsChecked="False"
+                                                 FontWeight="SemiBold"
+                                                 ToolTip="Toggle Inbuilt Browser &amp; Live Project Preview (Ctrl+Shift+V)"
+                                                 Click="OnToggleLivePreviewClick" />
+
+                        <Rectangle Width="1" Height="16" Fill="{DynamicResource BorderDark}" Margin="8,0" />
+
+                        <ComboBox x:Name="CmbLanguage"
+                                  Style="{DynamicResource DarkComboBoxStyle}"
+                                  Width="132"
+                                  DisplayMemberPath="DisplayName"
+                                  ToolTip="Document Syntax Language"
+                                  SelectionChanged="OnLanguageChanged" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. Tab Strip -->
+            <Border Grid.Row="2" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1" MouseLeftButtonDown="OnTabStripDoubleClick">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="OnTabStripMouseWheel">
+                        <StackPanel Orientation="Horizontal">
+                            <ItemsControl x:Name="TabItemsControl">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="TabBorder"
+                                                Background="{DynamicResource BgTertiary}"
+                                                BorderBrush="{DynamicResource BorderDark}"
+                                                BorderThickness="0,0,1,0"
+                                                CornerRadius="5,5,0,0"
+                                                Margin="1,3,1,0"
+                                                Padding="12,6"
+                                                Cursor="Hand"
+                                                MouseLeftButtonDown="OnTabClicked"
+                                                MouseDown="OnTabMouseDown">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Close" Click="OnMenuCloseTabClick" />
+                                                    <MenuItem Header="Close Other Tabs" Click="OnMenuCloseOtherTabsClick" />
+                                                    <MenuItem Header="Close Tabs to the Right" Click="OnMenuCloseRightTabsClick" />
+                                                    <Separator Background="{DynamicResource BorderDark}" />
+                                                    <MenuItem Header="Copy Full Path" Click="OnMenuCopyFullPathClick" />
+                                                    <MenuItem Header="Reveal in File Explorer" Click="OnMenuRevealInExplorerClick" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TabTitleText"
+                                                           Text="{Binding Title}"
+                                                           Foreground="{DynamicResource FgSecondary}"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Center" />
+                                                <Button Style="{DynamicResource TabCloseButtonStyle}"
+                                                        ToolTip="Close Tab (Ctrl+W)"
+                                                        Click="OnCloseTabButtonClicked" />
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource BgPrimary}" />
+                                                <Setter TargetName="TabBorder" Property="BorderThickness" Value="1,2,1,0" />
+                                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentBlue}" />
+                                                <Setter TargetName="TabTitleText" Property="Foreground" Value="{DynamicResource FgAccent}" />
+                                                <Setter TargetName="TabTitleText" Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- New Tab Button -->
+                            <Button Style="{DynamicResource ToolbarButtonStyle}"
+                                    Content="+"
+                                    FontSize="14"
+                                    FontWeight="SemiBold"
+                                    Padding="8,2"
+                                    Margin="4,3,4,1"
+                                    ToolTip="New Document (Ctrl+N)"
+                                    Click="OnNewFileClick" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Quick Context Preview Button in Tab Strip -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Button x:Name="BtnMarkdownPreview"
+                                Content="📖 Markdown Preview"
+                                ToolTip="Open Live Markdown Preview in Split Pane (Ctrl+Shift+V)"
+                                Style="{DynamicResource ToolbarButtonStyle}"
+                                Background="#0E639C"
+                                Foreground="#FFFFFF"
+                                FontWeight="SemiBold"
+                                Padding="10,3"
+                                Visibility="Collapsed"
+                                Click="OnMarkdownPreviewButtonClick" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 3. Workspace / Editor Viewport -->
+            <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ColActivityBar" Width="46" /> <!-- 0. Activity Bar -->
+                    <ColumnDefinition x:Name="ColSidebar" Width="240" MinWidth="140" /> <!-- 1. Sidebar -->
+                    <ColumnDefinition x:Name="ColSplitter" Width="Auto" /> <!-- 2. Left Splitter -->
+                    <ColumnDefinition Width="*" /> <!-- 3. Editor & Browser & Terminal -->
+                    <ColumnDefinition x:Name="ColRightSplitter" Width="Auto" /> <!-- 4. Right Splitter -->
+                    <ColumnDefinition x:Name="ColRightPane" Width="380" MinWidth="260" /> <!-- 5. Side Panels -->
+                </Grid.ColumnDefinitions>
+
+                <!-- 0. Modern Vector Activity Bar -->
+                <Border Grid.Column="0" Background="{DynamicResource ActivityBarBg}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,1,0">
+                    <Grid>
+                        <StackPanel Orientation="Vertical" VerticalAlignment="Top">
+                            <Button x:Name="BtnActivityExplorer"
+                                    Style="{StaticResource ActivityBarBtnStyle}"
+                                    Tag="Active"
+                                    ToolTip="Explorer (Ctrl+Shift+E)"
+                                    Click="OnActivityExplorerClick">
+                                <Path Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
+                            </Button>
+                            <Button x:Name="BtnActivitySourceControl"
+                                    Style="{StaticResource ActivityBarBtnStyle}"
+                                    ToolTip="Source Control (Ctrl+Shift+G)"
+                                    Click="OnActivitySourceControlClick">
+                                <Path Data="M7,5A2,2 0 0,0 5,7A2,2 0 0,0 7,9A2,2 0 0,0 9,7A2,2 0 0,0 7,5M17,9A2,2 0 0,0 15,11A2,2 0 0,0 17,13A2,2 0 0,0 19,11A2,2 0 0,0 17,9M7,15A2,2 0 0,0 5,17A2,2 0 0,0 7,19A2,2 0 0,0 9,17A2,2 0 0,0 7,15M6,9V15H8V9H6M8.93,7.38C10.97,8.42 13.06,9.58 15.05,10.67L16,9C13.92,7.88 11.75,6.71 9.68,5.67L8.93,7.38Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
+                            </Button>
+                            <Button x:Name="BtnActivityBrowser"
+                                    Style="{StaticResource ActivityBarBtnStyle}"
+                                    ToolTip="Toggle Inbuilt Browser &amp; Project Preview (Ctrl+Shift+V)"
+                                    Click="OnActivityBrowserClick">
+                                <Path Data="M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 19.74,10H16.4A15.4,15.4 0 0,0 14.5,4.47A8,8 0 0,1 12,4M9.5,4.47A15.4,15.4 0 0,0 7.6,10H4.26A8,8 0 0,1 9.5,4.47M4,12C4,11.66 4.03,11.33 4.08,11H7.46C7.42,11.33 7.4,11.66 7.4,12C7.4,12.34 7.42,12.67 7.46,13H4.08C4.03,12.67 4,12.34 4,12M4.26,14H7.6A15.4,15.4 0 0,0 9.5,19.53A8,8 0 0,1 4.26,14M12,20A8,8 0 0,1 9.5,19.53A15.4,15.4 0 0,0 7.6,14H16.4A15.4,15.4 0 0,0 14.5,19.53A8,8 0 0,1 12,20M14.5,19.53A15.4,15.4 0 0,0 16.4,14H19.74A8,8 0 0,1 14.5,19.53M16.54,13C16.58,12.67 16.6,12.34 16.6,12C16.6,11.66 16.58,11.33 16.54,11H19.92C19.97,11.33 20,11.66 20,12C20,12.34 19.97,12.67 19.92,13H16.54Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
+                            </Button>
+                            <Button x:Name="BtnActivityTerminal"
+                                    Style="{StaticResource ActivityBarBtnStyle}"
+                                    ToolTip="Toggle Bottom Terminal (Ctrl+`)"
+                                    Click="OnActivityTerminalClick">
+                                <Path Data="M20,19V7H4V19H20M20,3A2,2 0 0,1 22,5V19A2,2 0 0,1 20,21H4A2,2 0 0,1 2,19V5C2,3.89 2.9,3 4,3H20M13,17V15H18V17H13M9.58,13L5.57,9H8.4L11.7,12.3C12.09,12.69 12.09,13.33 11.7,13.72L8.42,17H5.59L9.58,13Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="20" Height="20" Stretch="Uniform"/>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Vertical" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                            <Button Style="{StaticResource ActivityBarBtnStyle}"
+                                    ToolTip="Color Theme Picker (Ctrl+K, Ctrl+T)"
+                                    Click="OnSelectThemeClick">
+                                <Path Data="M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="19" Height="19" Stretch="Uniform"/>
+                            </Button>
+                            <Button Style="{StaticResource ActivityBarBtnStyle}"
+                                    ToolTip="Extensions &amp; Toolchains"
+                                    Click="OnManageExtensionsClick">
+                                <Path Data="M20.5,11H19V7C19,5.89 18.1,5 17,5H13V3.5A2.5,2.5 0 0,0 10.5,1A2.5,2.5 0 0,0 8,3.5V5H4C2.89,5 2,5.89 2,7V10.8H3.5C5,10.8 6.2,12 6.2,13.5C6.2,15 5,16.2 3.5,16.2H2V20C2,21.11 2.89,22 4,22H7.8V20.5C7.8,19 9,17.8 10.5,17.8C12,17.8 13.2,19 13.2,20.5V22H17C18.1,22 19,21.11 19,20V16H20.5A2.5,2.5 0 0,0 23,13.5A2.5,2.5 0 0,0 20.5,11Z"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="19" Height="19" Stretch="Uniform"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 1. Left Sidebar: Explorer or Source Control -->
+                <Border Grid.Column="1" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,1,0">
+                    <Grid>
+                        <!-- Explorer View -->
+                        <Grid x:Name="ViewExplorer" Visibility="Visible">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Sidebar Header -->
+                            <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" Padding="10,7" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock x:Name="TxtWorkspaceName" Text="EXPLORER" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource FgSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+
+                                    <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="↻" Width="24" Height="24" Padding="0" ToolTip="Refresh Workspace" Click="OnRefreshWorkspaceClick" />
+                                    <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="📁" Width="24" Height="24" Padding="0" ToolTip="Open Folder" Click="OnOpenFolderClick" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Sidebar File Tree -->
+                            <TreeView x:Name="WorkspaceTreeView" Grid.Row="1"
+                                      SelectedItemChanged="OnWorkspaceItemSelectionChanged"
+                                      MouseDoubleClick="OnWorkspaceTreeDoubleClick">
+                                <TreeView.ItemTemplate>
+                                    <HierarchicalDataTemplate DataType="{x:Type models:FileSystemItem}" ItemsSource="{Binding Children}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" FontSize="13" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </HierarchicalDataTemplate>
+                                </TreeView.ItemTemplate>
+                            </TreeView>
+                        </Grid>
+
+                        <!-- Source Control View -->
+                        <controls:SourceControlPanel x:Name="SourceControlPane" Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+
+                <!-- 2. Splitter between Sidebar & Editor -->
+                <GridSplitter x:Name="Splitter" Grid.Column="2" Style="{StaticResource VerticalSplitterStyle}" />
+
+                <!-- 3. Center: Editor, Inbuilt Browser & Terminal Area -->
+                <Grid Grid.Column="3">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition x:Name="RowTerminalSplitter" Height="Auto" />
+                        <RowDefinition x:Name="RowTerminalPane" Height="220" MinHeight="100" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Top: Editor Host & Split Inbuilt Browser / Live Preview -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="ColPreviewSplitter" Width="Auto" />
+                            <ColumnDefinition x:Name="ColPreviewPane" Width="0" MinWidth="0" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0">
+                            <controls:EditorControl x:Name="EditorHost" Visibility="Visible" />
+
+                            <!-- File External Modification / Conflict Banner -->
+                            <Border x:Name="FileConflictBanner"
+                                    Background="#332B00"
+                                    BorderBrush="#DDAA00"
+                                    BorderThickness="0,0,0,1"
+                                    VerticalAlignment="Top"
+                                    Padding="12,6"
+                                    Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="⚠️" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtConflictMessage"
+                                                   Text="File has been modified on disk by an external program."
+                                                   Foreground="#FFEEAA"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnReloadDisk"
+                                                Content="Reload from Disk"
+                                                Style="{StaticResource ToolbarButtonStyle}"
+                                                Padding="8,3" Margin="4,0"
+                                                Click="OnReloadDiskContentClick" />
+                                        <Button x:Name="BtnKeepLocal"
+                                                Content="Keep Local Changes"
+                                                Style="{StaticResource ToolbarButtonStyle}"
+                                                Padding="8,3" Margin="4,0"
+                                                Click="OnKeepLocalChangesClick" />
+                                        <Button Content="✕"
+                                                Style="{StaticResource ToolbarButtonStyle}"
+                                                Padding="6,3" Margin="4,0"
+                                                Click="OnDismissConflictClick" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Large File Safe Mode Banner -->
+                            <Border x:Name="LargeFileBanner"
+                                    Background="#1A2634"
+                                    BorderBrush="#4B9CD3"
+                                    BorderThickness="0,0,0,1"
+                                    VerticalAlignment="Top"
+                                    Padding="12,5"
+                                    Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="⚡" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Large File Mode: Syntax highlighting and folding disabled for optimum performance (>10 MB)."
+                                                   Foreground="#B0D5FF"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button Content="✕"
+                                            Grid.Column="1"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Padding="6,2" Margin="4,0"
+                                            Click="OnDismissLargeFileBannerClick" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Modern Empty State Welcome Dashboard -->
+                            <Border x:Name="EmptyStateOverlay" Background="{DynamicResource BgPrimary}" Visibility="Collapsed">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
+                                    <Image Source="pack://application:,,,/Assets/app.png" Width="56" Height="56" HorizontalAlignment="Center" Margin="0,0,0,14" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.9"/>
+                                    <TextBlock Text="RecluseEdit"
+                                               FontSize="30"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource FgAccent}"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,0,0,6" />
+                                    <TextBlock Text="Modern Lightweight Web &amp; Full-Stack IDE with Integrated Live Project Browser"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource FgSecondary}"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,0,0,26" />
+
+                                    <Border Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="10" Padding="20">
+                                        <StackPanel>
+                                            <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,18">
+                                                <Button Style="{StaticResource ToolbarButtonStyle}"
+                                                        Background="{DynamicResource AccentBlue}" Foreground="#FFFFFF"
+                                                        Content="✨ New Project"
+                                                        Padding="14,7" Margin="4"
+                                                        Click="OnNewProjectClick" />
+                                                <Button Style="{StaticResource ToolbarButtonStyle}"
+                                                        Background="{DynamicResource BgTertiary}"
+                                                        Content="📄 New File"
+                                                        Padding="14,7" Margin="4"
+                                                        Click="OnNewFileClick" />
+                                                <Button Style="{StaticResource ToolbarButtonStyle}"
+                                                        Background="{DynamicResource BgTertiary}"
+                                                        Content="📂 Open File"
+                                                        Padding="14,7" Margin="4"
+                                                        Click="OnOpenFileClick" />
+                                                <Button Style="{StaticResource ToolbarButtonStyle}"
+                                                        Background="{DynamicResource BgTertiary}"
+                                                        Content="📁 Open Folder"
+                                                        Padding="14,7" Margin="4"
+                                                        Click="OnOpenFolderClick" />
+                                            </WrapPanel>
+
+                                            <Grid HorizontalAlignment="Center">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="24"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Quick Open File       Ctrl+P" Foreground="{DynamicResource FgMuted}" FontSize="11.5" Margin="0,2" />
+                                                    <TextBlock Text="Command Palette      Ctrl+Shift+P" Foreground="{DynamicResource FgMuted}" FontSize="11.5" Margin="0,2" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Live Project Browser  Ctrl+Shift+V" Foreground="{DynamicResource FgMuted}" FontSize="11.5" Margin="0,2" />
+                                                    <TextBlock Text="Inline AI Edit        Ctrl+I" Foreground="{DynamicResource FgMuted}" FontSize="11.5" Margin="0,2" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Splitter between Editor and Inbuilt Browser / Live Preview -->
+                        <GridSplitter x:Name="PreviewSplitter" Grid.Column="1" Style="{StaticResource VerticalSplitterStyle}" Visibility="Collapsed" />
+
+                        <!-- Inbuilt Chromium Developer Browser & Live Project Preview Pane -->
+                        <controls:LivePreviewControl x:Name="LivePreviewPane" Grid.Column="2" Visibility="Collapsed" />
+                    </Grid>
+
+                    <!-- Horizontal Splitter between Editor and Bottom Dock -->
+                    <GridSplitter x:Name="TerminalSplitter" Grid.Row="1" Style="{StaticResource HorizontalSplitterStyle}" />
+
+                    <!-- Bottom: Multi-Tab Dock (Terminal, Web Console, Problems) -->
+                    <Border Grid.Row="2" Background="{DynamicResource BgSecondary}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="30" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Bottom Dock Header -->
+                            <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
+                                <Grid Margin="6,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
+                                        <RadioButton x:Name="TabBottomTerminal" Content="💻 Terminal" IsChecked="True" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Terminal" />
+                                        <RadioButton x:Name="TabBottomConsole" Content="🌐 Web Console" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Console" />
+                                        <RadioButton x:Name="TabBottomProblems" Content="⚠️ Problems" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Problems" />
+                                    </StackPanel>
+
+                                    <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="✕" Width="22" Height="22" Padding="0" ToolTip="Close Bottom Dock (Ctrl+`)" Click="OnCloseBottomDockClick" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Tab Panes -->
+                            <Grid Grid.Row="1">
+                                <controls:TerminalPaneControl x:Name="TerminalPane" Visibility="Visible" />
+                                <controls:WebConsoleControl x:Name="WebConsolePane" Visibility="Collapsed" />
+                                <controls:ProblemsPanelControl x:Name="ProblemsPane" Visibility="Collapsed" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- 4. Splitter between Editor & Right Pane -->
+                <GridSplitter x:Name="RightSplitter" Grid.Column="4" Style="{StaticResource VerticalSplitterStyle}" />
+
+                <!-- 5. Right: Side Panels Host (AI Chat, Database, REST Client, Mock Server, SVG Studio, etc.) -->
+                <Border x:Name="RightPaneBorder" Grid.Column="5" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1,0,0,0">
+                    <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <!-- Sidebar Header -->
-                        <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" Padding="8,6" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <TextBlock x:Name="TxtWorkspaceName" Text="EXPLORER" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource FgSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-
-                                <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="🔄" Width="22" Height="22" Padding="0" ToolTip="Refresh Workspace" Click="OnRefreshWorkspaceClick" />
-                                <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="📁" Width="22" Height="22" Padding="0" ToolTip="Open Folder" Click="OnOpenFolderClick" />
-                            </Grid>
-                        </Border>
-
-                        <!-- Sidebar File Tree -->
-                        <TreeView x:Name="WorkspaceTreeView" Grid.Row="1" 
-                                  SelectedItemChanged="OnWorkspaceItemSelectionChanged"
-                                  MouseDoubleClick="OnWorkspaceTreeDoubleClick">
-                            <TreeView.ItemTemplate>
-                                <HierarchicalDataTemplate DataType="{x:Type models:FileSystemItem}" ItemsSource="{Binding Children}">
-                                    <StackPanel Orientation="Horizontal" Margin="0,1">
-                                        <TextBlock Text="{Binding Icon}" Margin="0,0,6,0" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </HierarchicalDataTemplate>
-                            </TreeView.ItemTemplate>
-                        </TreeView>
-                    </Grid>
-
-                    <!-- Source Control View -->
-                    <controls:SourceControlPanel x:Name="SourceControlPane" Visibility="Collapsed" />
-                </Grid>
-            </Border>
-
-            <!-- 2. Splitter between Sidebar & Editor -->
-            <GridSplitter x:Name="Splitter" Grid.Column="2" Style="{StaticResource VerticalSplitterStyle}" />
-
-            <!-- 3. Center: Editor & Terminal Area -->
-            <Grid Grid.Column="3">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition x:Name="RowTerminalSplitter" Height="Auto" />
-                    <RowDefinition x:Name="RowTerminalPane" Height="220" MinHeight="100" />
-                </Grid.RowDefinitions>
-
-                <!-- Top: Editor Host & Split Live Preview -->
-                <Grid Grid.Row="0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition x:Name="ColPreviewSplitter" Width="Auto" />
-                        <ColumnDefinition x:Name="ColPreviewPane" Width="0" MinWidth="0" />
-                    </Grid.ColumnDefinitions>
-
-                    <Grid Grid.Column="0">
-                        <controls:EditorControl x:Name="EditorHost" Visibility="Visible" />
-
-                        <!-- File External Modification / Conflict Banner -->
-                        <Border x:Name="FileConflictBanner" 
-                                Background="#332B00" 
-                                BorderBrush="#DDAA00" 
-                                BorderThickness="0,0,0,1" 
-                                VerticalAlignment="Top" 
-                                Padding="12,6" 
-                                Visibility="Collapsed">
+                        <!-- Right Pane Header with Tab Buttons -->
+                        <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" Padding="8,5" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="⚠️" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="TxtConflictMessage" 
-                                               Text="File has been modified on disk by an external program." 
-                                               Foreground="#FFEEAA" 
-                                               FontSize="12" 
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="BtnReloadDisk" 
-                                            Content="Reload from Disk" 
-                                            Style="{StaticResource ToolbarButtonStyle}" 
-                                            Padding="8,3" Margin="4,0" 
-                                            Click="OnReloadDiskContentClick" />
-                                    <Button x:Name="BtnKeepLocal" 
-                                            Content="Keep Local Changes" 
-                                            Style="{StaticResource ToolbarButtonStyle}" 
-                                            Padding="8,3" Margin="4,0" 
-                                            Click="OnKeepLocalChangesClick" />
-                                    <Button Content="✕" 
-                                            Style="{StaticResource ToolbarButtonStyle}" 
-                                            Padding="6,3" Margin="4,0" 
-                                            Click="OnDismissConflictClick" />
-                                </StackPanel>
+
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="RightPaneTabs" Orientation="Horizontal" VerticalAlignment="Center" />
+                                </ScrollViewer>
+
+                                <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="✕" Width="22" Height="22" Padding="0" ToolTip="Close Panel (Ctrl+Alt+A)" Click="OnCloseRightPaneClick" Margin="4,0,0,0" />
                             </Grid>
                         </Border>
 
-                        <!-- Large File Safe Mode Banner -->
-                        <Border x:Name="LargeFileBanner" 
-                                Background="#1A2634" 
-                                BorderBrush="#4B9CD3" 
-                                BorderThickness="0,0,0,1" 
-                                VerticalAlignment="Top" 
-                                Padding="12,5" 
-                                Visibility="Collapsed">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="⚡" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="Large File Mode: Syntax highlighting and folding disabled for optimum performance (>10 MB)." 
-                                               Foreground="#B0D5FF" 
-                                               FontSize="12" 
-                                               VerticalAlignment="Center" />
+                        <!-- Host for active side panel view -->
+                        <ContentControl x:Name="RightPaneHost" Grid.Row="1">
+                            <Border Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="⚡" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                                    <TextBlock Text="RecluseEdit Side Panels" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource FgPrimary}" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                    <TextBlock Text="Initializing Extensions..." FontSize="12" Foreground="{DynamicResource FgMuted}" HorizontalAlignment="Center" />
                                 </StackPanel>
-                                <Button Content="✕" 
-                                        Grid.Column="1"
-                                        Style="{StaticResource ToolbarButtonStyle}" 
-                                        Padding="6,2" Margin="4,0" 
-                                        Click="OnDismissLargeFileBannerClick" />
-                            </Grid>
-                        </Border>
-
-                        <!-- Empty State when no tabs are open -->
-                        <Border x:Name="EmptyStateOverlay" Background="{DynamicResource BgPrimary}" Visibility="Collapsed">
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="RecluseEdit" 
-                                           FontSize="28" 
-                                           FontWeight="Bold" 
-                                           Foreground="{DynamicResource FgSecondary}" 
-                                           HorizontalAlignment="Center" 
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="Web Application Code Editor" 
-                                           FontSize="14" 
-                                           Foreground="{DynamicResource FgMuted}" 
-                                           HorizontalAlignment="Center" 
-                                           Margin="0,0,0,24" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Style="{StaticResource ToolbarButtonStyle}" 
-                                            Content="Create New File (Ctrl+N)" 
-                                            Padding="12,6" 
-                                            Margin="4,0" 
-                                            Click="OnNewFileClick" />
-                                    <Button Style="{StaticResource ToolbarButtonStyle}" 
-                                            Content="New Project (Ctrl+Shift+N)" 
-                                            Padding="12,6" 
-                                            Margin="4,0" 
-                                            Click="OnNewProjectClick" />
-                                    <Button Style="{StaticResource ToolbarButtonStyle}" 
-                                            Content="Open File (Ctrl+O)" 
-                                            Padding="12,6" 
-                                            Margin="4,0" 
-                                            Click="OnOpenFileClick" />
-                                    <Button Style="{StaticResource ToolbarButtonStyle}" 
-                                            Content="Open Folder (Ctrl+K, Ctrl+O)" 
-                                            Padding="12,6" 
-                                            Margin="4,0" 
-                                            Click="OnOpenFolderClick" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-
-                    <!-- Splitter between Editor and Preview -->
-                    <GridSplitter x:Name="PreviewSplitter" Grid.Column="1" Style="{StaticResource VerticalSplitterStyle}" Visibility="Collapsed" />
-
-                    <!-- Live Web & Markdown Preview Pane -->
-                    <controls:LivePreviewControl x:Name="LivePreviewPane" Grid.Column="2" Visibility="Collapsed" />
-                </Grid>
-
-                <!-- Horizontal Splitter between Editor and Bottom Dock -->
-                <GridSplitter x:Name="TerminalSplitter" Grid.Row="1" Style="{StaticResource HorizontalSplitterStyle}" />
-
-                <!-- Bottom: Multi-Tab Dock (Terminal, Web Console, Problems) -->
-                <Border Grid.Row="2" Background="{DynamicResource BgSecondary}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="28" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <!-- Bottom Dock Header -->
-                        <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
-                            <Grid Margin="6,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <RadioButton x:Name="TabBottomTerminal" Content="💻 Terminal" IsChecked="True" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Terminal" />
-                                    <RadioButton x:Name="TabBottomConsole" Content="🌐 Web Console" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Console" />
-                                    <RadioButton x:Name="TabBottomProblems" Content="⚠️ Problems" Style="{DynamicResource BottomTabRadioStyle}" Click="OnBottomTabChanged" Tag="Problems" />
-                                </StackPanel>
-
-                                <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="✕" Width="20" Height="20" Padding="0" ToolTip="Close Bottom Dock (Ctrl+`)" Click="OnCloseBottomDockClick" />
-                            </Grid>
-                        </Border>
-
-                        <!-- Tab Panes -->
-                        <Grid Grid.Row="1">
-                            <controls:TerminalPaneControl x:Name="TerminalPane" Visibility="Visible" />
-                            <controls:WebConsoleControl x:Name="WebConsolePane" Visibility="Collapsed" />
-                            <controls:ProblemsPanelControl x:Name="ProblemsPane" Visibility="Collapsed" />
-                        </Grid>
+                            </Border>
+                        </ContentControl>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- 4. Splitter between Editor & Right Pane -->
-            <GridSplitter x:Name="RightSplitter" Grid.Column="4" Style="{StaticResource VerticalSplitterStyle}" />
-
-            <!-- 5. Right: Side Panels Host (AI Chat, Database, REST Client) -->
-            <Border x:Name="RightPaneBorder" Grid.Column="5" Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1,0,0,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Right Pane Header with Tab Buttons -->
-                    <Border Grid.Row="0" Background="{DynamicResource BgTertiary}" Padding="8,4" BorderBrush="{DynamicResource BorderDark}" BorderThickness="0,0,0,1">
+            <!-- 4. Bottom Status Bar -->
+            <StatusBar x:Name="MainStatusBar" Grid.Row="4" Background="{DynamicResource StatusBarBg}" Foreground="{DynamicResource StatusBarFg}" Padding="8,3">
+                <StatusBar.ItemsPanel>
+                    <ItemsPanelTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel x:Name="RightPaneTabs" Orientation="Horizontal" VerticalAlignment="Center" />
-                            </ScrollViewer>
-                            
-                            <Button Grid.Column="1" Style="{StaticResource ToolbarButtonStyle}" Content="✕" Width="22" Height="22" Padding="0" ToolTip="Close Panel (Ctrl+Alt+A)" Click="OnCloseRightPaneClick" Margin="4,0,0,0" />
                         </Grid>
-                    </Border>
+                    </ItemsPanelTemplate>
+                </StatusBar.ItemsPanel>
 
-                    <!-- Host for active side panel view -->
-                    <ContentControl x:Name="RightPaneHost" Grid.Row="1">
-                        <Border Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock Text="⚡" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,12" />
-                                <TextBlock Text="RecluseEdit Side Panels" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource FgPrimary}" HorizontalAlignment="Center" Margin="0,0,0,6" />
-                                <TextBlock Text="Initializing Extensions..." FontSize="12" Foreground="{DynamicResource FgMuted}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </ContentControl>
-                </Grid>
-            </Border>
-        </Grid>
-
-        <!-- 4. Bottom Status Bar -->
-        <StatusBar x:Name="MainStatusBar" Grid.Row="4" Background="{DynamicResource StatusBarBg}" Foreground="{DynamicResource StatusBarFg}" Padding="8,3">
-            <StatusBar.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                    </Grid>
-                </ItemsPanelTemplate>
-            </StatusBar.ItemsPanel>
-
-            <StatusBarItem Grid.Column="0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="StatusMessage" Text="Ready" FontSize="11" />
-                    <TextBlock x:Name="StatusScope" Text="" FontSize="11" Margin="12,0,0,0" Opacity="0.8" Cursor="Hand" ToolTip="Enclosing symbol / scope. Click or press Ctrl+Shift+O to Jump to Symbol." MouseLeftButtonDown="OnStatusScopeClick" />
-                    <StackPanel x:Name="LeftStatusBarContributions" Orientation="Horizontal" Margin="8,0,0,0" />
-                </StackPanel>
-            </StatusBarItem>
-
-            <StatusBarItem Grid.Column="1">
-                <StackPanel Orientation="Horizontal">
-                    <StackPanel x:Name="RightStatusBarContributions" Orientation="Horizontal" Margin="0,0,8,0" />
-                    <TextBlock x:Name="StatusCaret" Text="Ln 1, Col 1" FontSize="11" Margin="8,0" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusLength" Text="Length: 0" FontSize="11" Margin="8,0" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusSpaces" Text="Spaces: 4" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnStatusSpacesClick" ToolTip="Indentation: Click to toggle Tabs/Spaces or change size" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusEol" Text="CRLF" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnStatusEolClick" ToolTip="End of Line: Click to toggle CRLF / LF" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusLanguage" Text="HTML" FontSize="11" Margin="8,0" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusEncoding" Text="UTF-8" FontSize="11" Margin="8,0" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusTheme" Text="Theme: Recluse Dark+" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnSelectThemeClick" ToolTip="Click to change color theme (Ctrl+K, Ctrl+T)" />
-                    <TextBlock Text="|" Opacity="0.5" />
-                    <TextBlock x:Name="StatusExtensions" Text="Extensions: 1" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnManageExtensionsClick" ToolTip="Click to manage extensions" />
-                    <StackPanel x:Name="StatusUpdateContainer" Orientation="Horizontal" Visibility="Collapsed">
-                        <TextBlock Text="|" Opacity="0.5" />
-                        <TextBlock x:Name="StatusUpdateAvailable" Text="🔄 Update Available" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlue}" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnCheckForUpdatesClick" ToolTip="New version available. Click to review and install update." />
+                <StatusBarItem Grid.Column="0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="StatusMessage" Text="Ready" FontSize="11" />
+                        <TextBlock x:Name="StatusScope" Text="" FontSize="11" Margin="12,0,0,0" Opacity="0.85" Cursor="Hand" ToolTip="Enclosing symbol / scope. Click or press Ctrl+Shift+O to Jump to Symbol." MouseLeftButtonDown="OnStatusScopeClick" />
+                        <StackPanel x:Name="LeftStatusBarContributions" Orientation="Horizontal" Margin="8,0,0,0" />
                     </StackPanel>
+                </StatusBarItem>
+
+                <StatusBarItem Grid.Column="1">
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel x:Name="RightStatusBarContributions" Orientation="Horizontal" Margin="0,0,8,0" />
+                        <TextBlock x:Name="StatusCaret" Text="Ln 1, Col 1" FontSize="11" Margin="8,0" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusLength" Text="Length: 0" FontSize="11" Margin="8,0" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusSpaces" Text="Spaces: 4" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnStatusSpacesClick" ToolTip="Indentation: Click to toggle Tabs/Spaces or change size" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusEol" Text="CRLF" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnStatusEolClick" ToolTip="End of Line: Click to toggle CRLF / LF" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusLanguage" Text="HTML" FontSize="11" Margin="8,0" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusEncoding" Text="UTF-8" FontSize="11" Margin="8,0" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusTheme" Text="Theme: Recluse Dark+" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnSelectThemeClick" ToolTip="Click to change color theme (Ctrl+K, Ctrl+T)" />
+                        <TextBlock Text="|" Opacity="0.45" />
+                        <TextBlock x:Name="StatusExtensions" Text="Extensions: 1" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnManageExtensionsClick" ToolTip="Click to manage extensions" />
+                        <StackPanel x:Name="StatusUpdateContainer" Orientation="Horizontal" Visibility="Collapsed">
+                            <TextBlock Text="|" Opacity="0.45" />
+                            <TextBlock x:Name="StatusUpdateAvailable" Text="🔄 Update Available" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlue}" FontSize="11" Margin="8,0" Cursor="Hand" MouseLeftButtonDown="OnCheckForUpdatesClick" ToolTip="New version available. Click to review and install update." />
+                        </StackPanel>
+                    </StackPanel>
+                </StatusBarItem>
+            </StatusBar>
+
+            <!-- Floating Zen Mode Exit Banner -->
+            <Border x:Name="ZenModeExitBanner" Grid.Row="0" Grid.RowSpan="5"
+                    VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
+                    Background="{DynamicResource BgSecondary}" BorderBrush="{DynamicResource AccentBlue}" BorderThickness="1" CornerRadius="6" Padding="14,6"
+                    Visibility="Collapsed" Panel.ZIndex="999" Cursor="Hand" MouseLeftButtonDown="OnExitZenModeClick">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="🧘 Zen Mode (Click or press Esc to exit)" Foreground="{DynamicResource FgAccent}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Content="✕" Margin="10,0,0,0" Padding="4,0" Background="Transparent" Foreground="#F48771" BorderThickness="0" Cursor="Hand" Click="OnExitZenModeClick" />
                 </StackPanel>
-            </StatusBarItem>
-        </StatusBar>
+            </Border>
 
-        <!-- Floating Zen Mode Exit Banner -->
-        <Border x:Name="ZenModeExitBanner" Grid.Row="0" Grid.RowSpan="5" 
-                VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,8,0,0"
-                Background="#252526" BorderBrush="#007ACC" BorderThickness="1" CornerRadius="4" Padding="12,5"
-                Visibility="Collapsed" Panel.ZIndex="999" Cursor="Hand" MouseLeftButtonDown="OnExitZenModeClick">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="🧘 Zen Mode (Click or press Esc to exit)" Foreground="#9CDCFE" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Button Content="✕" Margin="10,0,0,0" Padding="4,0" Background="Transparent" Foreground="#F48771" BorderThickness="0" Cursor="Hand" Click="OnExitZenModeClick" />
-            </StackPanel>
-        </Border>
-
-        <!-- Universal Command Palette Overlay -->
-        <controls:CommandPaletteControl x:Name="CommandPalette"
-                                        Grid.Row="0" Grid.RowSpan="5"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Top"
-                                        Margin="0,35,0,0"
-                                        Visibility="Collapsed" />
-    </Grid>
+            <!-- Universal Command Palette Overlay -->
+            <controls:CommandPaletteControl x:Name="CommandPalette"
+                                            Grid.Row="0" Grid.RowSpan="5"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            Margin="0,42,0,0"
+                                            Visibility="Collapsed" />
+        </Grid>
+    </Border>
 </Window>

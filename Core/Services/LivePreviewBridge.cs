@@ -12,8 +12,7 @@ namespace RecluseEdit.Core.Services;
 /// </summary>
 public static class LivePreviewBridge
 {
-    public const string ConsoleBridgeScript = """
-    <script id="recluse-console-bridge">
+    public const string RawConsoleBridgeJs = """
     (function() {
       if (window.__recluse_console_installed) return;
       window.__recluse_console_installed = true;
@@ -24,6 +23,7 @@ public static class LivePreviewBridge
             var msg = Array.from(args).map(function(a) {
               if (a === null) return 'null';
               if (a === undefined) return 'undefined';
+              if (a instanceof Error) return a.stack || a.message;
               if (typeof a === 'object') {
                 try { return JSON.stringify(a); } catch(e) { return String(a); }
               }
@@ -40,9 +40,10 @@ public static class LivePreviewBridge
         } catch(err) {}
       }
 
-      var origLog = console.log, origWarn = console.warn, origError = console.error, origInfo = console.info;
+      var origLog = console.log, origWarn = console.warn, origError = console.error, origInfo = console.info, origDebug = console.debug;
       console.log = function() { post('Info', arguments); origLog && origLog.apply(console, arguments); };
       console.info = function() { post('Info', arguments); origInfo && origInfo.apply(console, arguments); };
+      console.debug = function() { post('Debug', arguments); origDebug && origDebug.apply(console, arguments); };
       console.warn = function() { post('Warn', arguments); origWarn && origWarn.apply(console, arguments); };
       console.error = function() { post('Error', arguments); origError && origError.apply(console, arguments); };
 
@@ -53,9 +54,28 @@ public static class LivePreviewBridge
       window.addEventListener('unhandledrejection', function(e) {
         post('Error', ['Unhandled Promise Rejection: ' + (e.reason ? (e.reason.stack || e.reason) : 'Unknown reason')]);
       });
+
+      if (window.fetch) {
+        var origFetch = window.fetch;
+        window.fetch = function() {
+          var reqUrl = arguments[0] && arguments[0].url ? arguments[0].url : String(arguments[0] || '');
+          return origFetch.apply(this, arguments).then(function(res) {
+            if (!res.ok && reqUrl.indexOf('/__recluse_live_version') === -1) {
+              post('Warn', ['HTTP ' + res.status + ' ' + res.statusText + ' — ' + reqUrl]);
+            }
+            return res;
+          }).catch(function(err) {
+            if (reqUrl.indexOf('/__recluse_live_version') === -1) {
+              post('Error', ['Fetch Failed: ' + reqUrl + ' — ' + (err && err.message ? err.message : err)]);
+            }
+            throw err;
+          });
+        };
+      }
     })();
-    </script>
     """;
+
+    public const string ConsoleBridgeScript = "<script id=\"recluse-console-bridge\">\n" + RawConsoleBridgeJs + "\n</script>";
 
     public static string PrepareHtmlContent(string sourceHtml, string? documentFilePath)
     {

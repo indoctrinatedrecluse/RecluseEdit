@@ -10,6 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="32"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
 
         <!-- Console Action Toolbar -->
@@ -45,7 +46,8 @@
         </Border>
 
         <!-- Log List -->
-        <ListBox x:Name="LogListBox" Grid.Row="1" Background="#181818" BorderThickness="0" 
+        <ListBox x:Name="LogListBox" Grid.Row="1" Background="#181818" BorderThickness="0"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
@@ -90,6 +92,21 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+
+        <!-- Interactive JavaScript Console REPL -->
+        <Border Grid.Row="2" Background="#1F1F22" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="❯" Foreground="#38BDF8" FontFamily="Consolas" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="ReplInput" Grid.Column="1" Background="Transparent" Foreground="#E4E4E7" CaretBrush="#E4E4E7"
+                         BorderThickness="0" VerticalContentAlignment="Center" FontFamily="Consolas" FontSize="11.5"
+                         ToolTip="Evaluate JavaScript in the active inbuilt browser tab (Enter to execute, Up/Down for history)"
+                         KeyDown="OnReplKeyDown"/>
+            </Grid>
+        </Border>
     </Grid>
 
     <UserControl.Resources>

@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
 using RecluseEdit.Core.Models;
@@ -12,7 +13,7 @@ using RecluseEdit.Core.Models;
 namespace RecluseEdit.Core.Services;
 
 /// <summary>
-/// Service responsible for checking, downloading, and applying updates from GitHub Releases.
+/// Service responsible for checking, verifying, downloading, and applying updates from GitHub Releases.
 /// </summary>
 public class UpdateService
 {
@@ -36,7 +37,7 @@ public class UpdateService
         _repoName = repoName;
         _currentVersion = currentVersionOverride ??
                           Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ??
-                          "6.0.0";
+                          "6.3.0";
 
         _httpClient = httpClient ?? new HttpClient();
         if (!_httpClient.DefaultRequestHeaders.Contains("User-Agent"))
@@ -53,19 +54,25 @@ public class UpdateService
 
     /// <summary>
     /// Checks for updates against the GitHub Releases API.
-    /// If isManual is false, checks the local cache to avoid exceeding GitHub API rate limits.
+    /// If isManual is false, checks the local cache (validating against the active app version) to avoid API rate limits.
     /// </summary>
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(bool isManual = false, CancellationToken ct = default)
     {
         try
         {
-            // 1. Throttling check for background automated calls
+            // 1. Throttling check for background automated calls (invalidate if app version changed since cache write)
             if (!isManual)
             {
                 var cached = LoadCachedResult();
-                if (cached != null && DateTime.UtcNow - cached.LastCheckedUtc < BackgroundCheckThrottle)
+                if (cached != null &&
+                    cached.Result.IsSuccess &&
+                    DateTime.UtcNow - cached.LastCheckedUtc < BackgroundCheckThrottle &&
+                    string.Equals(NormalizeVersionString(cached.Result.CurrentVersion), NormalizeVersionString(_currentVersion), StringComparison.OrdinalIgnoreCase))
                 {
-                    return cached.Result;
+                    if (!cached.Result.IsUpdateAvailable || IsNewerVersion(_currentVersion, cached.Result.LatestVersion))
+                    {
+                        return cached.Result;
+                    }
                 }
             }
 
@@ -134,13 +141,24 @@ public class UpdateService
                     var downloadUrl = item.TryGetProperty("browser_download_url", out var aUrl) ? aUrl.GetString() ?? "" : "";
                     var size = item.TryGetProperty("size", out var aSize) && aSize.TryGetInt64(out var s) ? s : 0;
 
+                    string? digest = null;
+                    if (item.TryGetProperty("digest", out var digestProp) && digestProp.ValueKind == JsonValueKind.String)
+                    {
+                        var rawDigest = digestProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(rawDigest) && rawDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            digest = rawDigest["sha256:".Length..].Trim();
+                        }
+                    }
+
                     var assetType = DetermineAssetType(assetName);
                     assetsList.Add(new UpdateAssetInfo
                     {
                         Name = assetName,
                         DownloadUrl = downloadUrl,
                         SizeBytes = size,
-                        AssetType = assetType
+                        AssetType = assetType,
+                        Sha256Checksum = digest
                     });
                 }
             }
@@ -214,7 +232,7 @@ public class UpdateService
     }
 
     /// <summary>
-    /// Normalizes a version string (e.g. "v5.5.0" -> "5.5.0").
+    /// Normalizes a version string (e.g. "v6.3.0" -> "6.3.0").
     /// </summary>
     public static string NormalizeVersionString(string version)
     {
@@ -260,7 +278,8 @@ public class UpdateService
     }
 
     /// <summary>
-    /// Downloads an update asset with progress reporting into a temporary directory.
+    /// Downloads an update asset atomically with progress + speed reporting into a temporary directory,
+    /// then verifies archive integrity and computes SHA-256 checksum.
     /// </summary>
     public async Task<string> DownloadUpdateAsync(
         UpdateAssetInfo asset,
@@ -273,11 +292,13 @@ public class UpdateService
             Directory.CreateDirectory(tempDir);
         }
 
-        var destinationFile = Path.Combine(tempDir, asset.Name);
-        if (File.Exists(destinationFile))
-        {
-            File.Delete(destinationFile);
-        }
+        var safeFileName = Path.GetFileName(asset.Name);
+        var destinationFile = Path.Combine(tempDir, safeFileName);
+        var partialFile = destinationFile + ".partial";
+
+        if (File.Exists(partialFile)) File.Delete(partialFile);
+
+        var expectedSha256 = asset.Sha256Checksum;
 
         using var response = await _httpClient.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
@@ -285,41 +306,134 @@ public class UpdateService
         var totalBytes = response.Content.Headers.ContentLength ?? asset.SizeBytes;
         long totalBytesRead = 0;
 
-        await using var contentStream = await response.Content.ReadAsStreamAsync(ct);
-        await using var fileStream = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-
-        var buffer = new byte[81920];
-        int bytesRead;
-
-        while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
+        try
         {
-            await fileStream.WriteAsync(buffer, 0, bytesRead, ct);
-            totalBytesRead += bytesRead;
-
-            if (totalBytes > 0 && progress != null)
+            await using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
+            await using (var fileStream = new FileStream(partialFile, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
             {
-                var percentage = (double)totalBytesRead / totalBytes * 100.0;
-                progress.Report(new UpdateProgressReport
+                var buffer = new byte[81920];
+                int bytesRead;
+                var stopwatch = Stopwatch.StartNew();
+                var lastReportMs = 0L;
+
+                while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
                 {
-                    BytesReceived = totalBytesRead,
-                    TotalBytes = totalBytes,
-                    Percentage = Math.Min(100.0, percentage),
-                    StatusMessage = $"Downloading: {totalBytesRead / (1024 * 1024):0.0} MB of {totalBytes / (1024 * 1024):0.0} MB"
-                });
+                    await fileStream.WriteAsync(buffer, 0, bytesRead, ct);
+                    totalBytesRead += bytesRead;
+
+                    var elapsedMs = stopwatch.ElapsedMilliseconds;
+                    if (progress != null && (elapsedMs - lastReportMs >= 80 || (totalBytes > 0 && totalBytesRead >= totalBytes)))
+                    {
+                        lastReportMs = elapsedMs;
+                        double seconds = Math.Max(0.05, stopwatch.Elapsed.TotalSeconds);
+                        double bps = totalBytesRead / seconds;
+                        string speedLabel = bps >= 1048576.0
+                            ? $"{(bps / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} MB/s"
+                            : $"{(bps / 1024.0).ToString("0", CultureInfo.InvariantCulture)} KB/s";
+
+                        double percentage = totalBytes > 0 ? Math.Min(100.0, (double)totalBytesRead / totalBytes * 100.0) : 0.0;
+                        double receivedMb = totalBytesRead / 1048576.0;
+                        string statusMsg = totalBytes > 0
+                            ? $"Downloading: {receivedMb.ToString("0.0", CultureInfo.InvariantCulture)} MB of {(totalBytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} MB ({speedLabel})"
+                            : $"Downloading: {receivedMb.ToString("0.0", CultureInfo.InvariantCulture)} MB ({speedLabel})";
+
+                        progress.Report(new UpdateProgressReport
+                        {
+                            BytesReceived = totalBytesRead,
+                            TotalBytes = totalBytes,
+                            Percentage = percentage,
+                            BytesPerSecond = bps,
+                            StatusMessage = statusMsg
+                        });
+                    }
+                }
+            }
+
+            // Atomically move .partial to final filename
+            if (File.Exists(destinationFile)) File.Delete(destinationFile);
+            File.Move(partialFile, destinationFile);
+
+            // Verify integrity & archive structure before returning
+            var (isValid, sha256, verifyError) = VerifyPackageIntegrity(destinationFile, asset.AssetType, expectedSha256);
+            if (!isValid)
+            {
+                try { File.Delete(destinationFile); } catch { }
+                throw new InvalidDataException(verifyError ?? "Downloaded update package failed integrity verification.");
+            }
+
+            asset.Sha256Checksum = sha256;
+            return destinationFile;
+        }
+        catch
+        {
+            try { if (File.Exists(partialFile)) File.Delete(partialFile); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a downloaded update package is non-empty, passes optional SHA-256 digest matching,
+    /// and (for ZIP archives) opens cleanly and contains RecluseEdit.exe.
+    /// </summary>
+    public static (bool IsValid, string Sha256, string? ErrorMessage) VerifyPackageIntegrity(
+        string filePath,
+        UpdateAssetType assetType,
+        string? expectedSha256 = null)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return (false, string.Empty, "Update package file does not exist.");
+
+        var info = new FileInfo(filePath);
+        if (info.Length == 0)
+            return (false, string.Empty, "Update package file is empty.");
+
+        string computedSha256;
+        using (var fs = File.OpenRead(filePath))
+        {
+            var hash = SHA256.HashData(fs);
+            computedSha256 = Convert.ToHexStringLower(hash);
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedSha256) &&
+            !string.Equals(computedSha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, computedSha256, $"SHA-256 checksum mismatch. Expected {expectedSha256}, got {computedSha256}.");
+        }
+
+        if (assetType == UpdateAssetType.ZipArchive)
+        {
+            try
+            {
+                using var zip = ZipFile.OpenRead(filePath);
+                bool hasExe = zip.Entries.Any(e => e.Name.Equals("RecluseEdit.exe", StringComparison.OrdinalIgnoreCase));
+                if (!hasExe)
+                {
+                    return (false, computedSha256, "Update archive does not contain RecluseEdit.exe.");
+                }
+            }
+            catch (Exception ex)
+            {
+                return (false, computedSha256, $"Update archive is corrupted: {ex.Message}");
             }
         }
 
-        return destinationFile;
+        return (true, computedSha256, null);
     }
 
     /// <summary>
     /// Applies the update and restarts the application.
-    /// If zip: extracts files to staged folder and launches a detached PowerShell updater script that
-    /// waits for the current process to exit, copies all files over, and relaunches the editor.
+    /// If zip: verifies & extracts files to staged folder and launches a detached PowerShell updater script that
+    /// waits for the current process to exit, retries copying files on transient locks, cleans up temp staging, and relaunches the editor.
     /// If exe: launches the installer and exits.
     /// </summary>
     public void PrepareAndApplyUpdate(string downloadedFilePath, UpdateAssetInfo asset)
     {
+        var (isValid, _, error) = VerifyPackageIntegrity(downloadedFilePath, asset.AssetType);
+        if (!isValid)
+        {
+            throw new InvalidOperationException(error ?? "Update package verification failed.");
+        }
+
         var currentProcess = Process.GetCurrentProcess();
         var currentPid = currentProcess.Id;
         var appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
@@ -327,7 +441,6 @@ public class UpdateService
 
         if (asset.AssetType == UpdateAssetType.ExecutableInstaller)
         {
-            // Launch installer
             Process.Start(new ProcessStartInfo
             {
                 FileName = downloadedFilePath,
@@ -337,7 +450,6 @@ public class UpdateService
             return;
         }
 
-        // For zip archives: extract and force-replace files
         var updateRoot = Path.Combine(Path.GetTempPath(), "RecluseEdit_Update");
         var stagedDir = Path.Combine(updateRoot, "staged");
 
@@ -347,7 +459,6 @@ public class UpdateService
         }
         Directory.CreateDirectory(stagedDir);
 
-        // Extract zip
         ZipFile.ExtractToDirectory(downloadedFilePath, stagedDir, true);
 
         // Locate folder containing RecluseEdit.exe inside stagedDir (handles nested package root)
@@ -358,12 +469,10 @@ public class UpdateService
             sourceDir = Path.GetDirectoryName(exeFiles[0]) ?? stagedDir;
         }
 
-        // Generate detached PowerShell updater script
         var scriptPath = Path.Combine(updateRoot, "apply_update.ps1");
-        var scriptContent = GenerateUpdaterScriptContent(appDir, sourceDir, currentPid, mainExe);
+        var scriptContent = GenerateUpdaterScriptContent(appDir, sourceDir, currentPid, mainExe, stagedDir, downloadedFilePath);
         File.WriteAllText(scriptPath, scriptContent);
 
-        // Launch detached updater process
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
@@ -374,24 +483,40 @@ public class UpdateService
 
         Process.Start(psi);
 
-        // Terminate current process immediately to release file locks
+        // Clear cached update notification so updated version starts clean
+        try { if (File.Exists(_cacheFilePath)) File.Delete(_cacheFilePath); } catch { }
+
         Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
     }
 
     /// <summary>
-    /// Generates the PowerShell script content used to wait for PID and replace files.
+    /// Generates the PowerShell script content used to wait for PID, replace files safely with retries, and relaunch.
     /// </summary>
-    public static string GenerateUpdaterScriptContent(string targetDir, string sourceDir, int parentPid, string exePath)
+    public static string GenerateUpdaterScriptContent(
+        string targetDir,
+        string sourceDir,
+        int parentPid,
+        string exePath,
+        string? cleanupStagedDir = null,
+        string? cleanupZipPath = null)
     {
+        var stagedCleanup = (cleanupStagedDir ?? sourceDir).Replace("'", "''");
+        var zipCleanup = (cleanupZipPath ?? string.Empty).Replace("'", "''");
+
         return $@"
 # RecluseEdit Detached Auto-Updater Runner
 $target = '{targetDir.Replace("'", "''")}'
 $source = '{sourceDir.Replace("'", "''")}'
+$stagedRoot = '{stagedCleanup}'
+$zipFile = '{zipCleanup}'
 $pidToWait = {parentPid}
 $exeToLaunch = '{exePath.Replace("'", "''")}'
+$logFile = Join-Path (Split-Path -Parent $stagedRoot) 'updater.log'
+
+Start-Transcript -Path $logFile -Force | Out-Null
 
 # 1. Wait for parent process to exit
-Write-Host 'Waiting for RecluseEdit (PID $pidToWait) to terminate...'
+Write-Host ""Waiting for RecluseEdit (PID $pidToWait) to terminate...""
 $timeoutSeconds = 30
 $elapsed = 0
 while ($elapsed -lt $timeoutSeconds) {{
@@ -401,15 +526,24 @@ while ($elapsed -lt $timeoutSeconds) {{
     $elapsed += 0.25
 }}
 
-# Grace period to release OS file locks
-Start-Sleep -Milliseconds 500
+# Grace period to release OS & WebView2 file locks
+Start-Sleep -Milliseconds 600
 
-# 2. Force-replace all files in target directory
-try {{
-    Copy-Item -Path ""$source\*"" -Destination ""$target"" -Recurse -Force -ErrorAction Stop
-}} catch {{
-    # Fallback to robocopy
-    robocopy ""$source"" ""$target"" /e /xo /r:3 /w:1 | Out-Null
+# 2. Force-replace all files in target directory with retries
+$copied = $false
+for ($attempt = 1; $attempt -le 5; $attempt++) {{
+    try {{
+        Copy-Item -Path ""$source\*"" -Destination ""$target"" -Recurse -Force -ErrorAction Stop
+        $copied = $true
+        break
+    }} catch {{
+        Write-Host ""Copy attempt $attempt failed: $($_.Exception.Message)""
+        Start-Sleep -Milliseconds 700
+    }}
+}}
+
+if (-not $copied) {{
+    robocopy ""$source"" ""$target"" /e /is /it /r:5 /w:1 | Out-Null
 }}
 
 # 3. Relaunch updated application
@@ -417,11 +551,13 @@ if (Test-Path ""$exeToLaunch"") {{
     Start-Process -FilePath ""$exeToLaunch""
 }}
 
-# 4. Cleanup staging folder
+# 4. Cleanup staging folder and downloaded archive
 Start-Sleep -Seconds 1
 try {{
-    Remove-Item -Path ""$source"" -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path ""$stagedRoot"") {{ Remove-Item -Path ""$stagedRoot"" -Recurse -Force -ErrorAction SilentlyContinue }}
+    if (-not [string]::IsNullOrWhiteSpace($zipFile) -and (Test-Path ""$zipFile"")) {{ Remove-Item -Path ""$zipFile"" -Force -ErrorAction SilentlyContinue }}
 }} catch {{}}
+Stop-Transcript | Out-Null
 ";
     }
 
@@ -463,4 +599,3 @@ try {{
         public UpdateCheckResult Result { get; set; } = new();
     }
 }
-

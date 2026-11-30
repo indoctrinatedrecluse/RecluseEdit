@@ -19,6 +19,7 @@ public class UpdateAssetInfo
     public string DownloadUrl { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
     public UpdateAssetType AssetType { get; set; } = UpdateAssetType.Unknown;
+    public string? Sha256Checksum { get; set; }
 
     public string FormattedSize
     {
@@ -39,6 +40,7 @@ public class UpdateProgressReport
     public long BytesReceived { get; set; }
     public long TotalBytes { get; set; }
     public double Percentage { get; set; }
+    public double BytesPerSecond { get; set; }
     public string StatusMessage { get; set; } = string.Empty;
 }
 

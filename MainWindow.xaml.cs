@@ -4,7 +4,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Threading;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using RecluseEdit.Core.Models;
 using RecluseEdit.Core.Services;
@@ -60,6 +62,7 @@ public partial class MainWindow : Window
     private readonly DiagnosticService _diagnosticService = new();
     private readonly ProjectScaffoldingService _scaffoldingService = new();
     private readonly UpdateService _updateService = new();
+    private UpdateCheckResult? _latestUpdateCheckResult;
     private readonly LicenseService _licenseService = new();
     private readonly FileWatcherService _fileWatcherService;
     private (DocumentModel Doc, string DiskContent)? _pendingConflict;
@@ -69,6 +72,8 @@ public partial class MainWindow : Window
     private DateTime _lastChordCtrlKTime = DateTime.MinValue;
     private bool _extensionsInitialized = false;
     private GridLength _lastPreviewWidth = new(1, GridUnitType.Star);
+    private readonly DispatcherTimer _diagnosticsDebounceTimer;
+    private CancellationTokenSource? _diagnosticsCts;
 
     private readonly List<ISidePanelProvider> _registeredSidePanels = [];
     private readonly Dictionary<string, FrameworkElement> _sidePanelViews = [];
@@ -157,18 +162,27 @@ public partial class MainWindow : Window
         TerminalPane.ClosePaneRequested += () => ToggleTerminal(false);
         LivePreviewPane.ConsoleMessageReceived += (log) => Dispatcher.Invoke(() => WebConsolePane.AddLog(log));
         LivePreviewPane.CloseRequested += () => ToggleLivePreview(false);
+        LivePreviewPane.SetWorkspaceContext(_workspaceManager.RootPath, ResolveOpenBuffer);
+        WebConsolePane.EvaluateJavaScriptCallback = script => LivePreviewPane.EvaluateJavaScriptAsync(script);
+
+        _diagnosticsDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        _diagnosticsDebounceTimer.Tick += (_, _) =>
+        {
+            _diagnosticsDebounceTimer.Stop();
+            _ = UpdateDiagnosticsAsync();
+        };
 
         EditorHost.MarkdownPreviewRequested += () => ToggleLivePreview(true);
         EditorHost.FormatDocumentRequested += () => FormatActiveDocument();
         EditorHost.AiCodeReviewRequested += () => PerformAiCodeReview();
 
         ProblemsPane.ProblemNavigated += (diag) => NavigateToProblem(diag);
-        ProblemsPane.RefreshRequested += () => UpdateDiagnostics();
+        ProblemsPane.RefreshRequested += () => _ = UpdateDiagnosticsAsync();
 
         EditorHost.UnderlyingEditor.TextChanged += (_, _) =>
         {
             if (_isLivePreviewOpen) UpdateLivePreview();
-            UpdateDiagnostics();
+            ScheduleDiagnosticsUpdate();
         };
 
         // Document events
@@ -301,6 +315,8 @@ public partial class MainWindow : Window
 
             SourceControlPane.WorkspacePath = _workspaceManager.RootPath;
             EditorHost.WorkspacePath = _workspaceManager.RootPath;
+            LivePreviewPane.SetWorkspaceContext(_workspaceManager.RootPath, ResolveOpenBuffer);
+            TxtTitleBarSearch.Text = $"{Path.GetFileName(_workspaceManager.RootPath)} — Search files or commands";
             _ = EditorHost.RefreshGitDiffAsync();
 
             // Ensure sidebar is visible
@@ -315,6 +331,8 @@ public partial class MainWindow : Window
             WorkspaceTreeView.ItemsSource = null;
             SourceControlPane.WorkspacePath = null;
             EditorHost.WorkspacePath = null;
+            LivePreviewPane.SetWorkspaceContext(null, ResolveOpenBuffer);
+            TxtTitleBarSearch.Text = "RecluseEdit — Search files or commands";
             _ = EditorHost.RefreshGitDiffAsync();
         }
     }
@@ -386,6 +404,8 @@ public partial class MainWindow : Window
         {
             ViewExplorer.Visibility = Visibility.Visible;
             SourceControlPane.Visibility = Visibility.Collapsed;
+            BtnActivityExplorer.Tag = "Active";
+            BtnActivitySourceControl.Tag = null;
             BtnActivityExplorer.Background = (Brush)FindResource("BgSecondary");
             BtnActivitySourceControl.Background = Brushes.Transparent;
         }
@@ -394,6 +414,8 @@ public partial class MainWindow : Window
             ViewExplorer.Visibility = Visibility.Collapsed;
             SourceControlPane.Visibility = Visibility.Visible;
             BtnActivityExplorer.Background = Brushes.Transparent;
+            BtnActivityExplorer.Tag = null;
+            BtnActivitySourceControl.Tag = "Active";
             BtnActivitySourceControl.Background = (Brush)FindResource("BgSecondary");
             SourceControlPane.WorkspacePath = _workspaceManager.RootPath;
         }
@@ -794,6 +816,7 @@ public partial class MainWindow : Window
         {
             _documentManager.SaveDocument(doc);
             StatusMessage.Text = $"Saved {doc.FileName}";
+            if (_isLivePreviewOpen) LivePreviewPane.NotifyBufferChanged(doc.FilePath, isSave: true);
             _ = EditorHost.RefreshGitDiffAsync();
             _ = SourceControlPane.RefreshAsync();
             return true;
@@ -859,6 +882,7 @@ public partial class MainWindow : Window
             {
                 _documentManager.SaveDocument(doc, dlg.FileName);
                 StatusMessage.Text = $"Saved as {doc.FileName}";
+                if (_isLivePreviewOpen) LivePreviewPane.NotifyBufferChanged(doc.FilePath, isSave: true);
                 _ = EditorHost.RefreshGitDiffAsync();
                 _ = SourceControlPane.RefreshAsync();
                 return true;
@@ -890,6 +914,7 @@ public partial class MainWindow : Window
         }
 
         StatusMessage.Text = savedCount > 0 ? $"Saved {savedCount} document(s)" : "All documents up to date";
+        if (_isLivePreviewOpen && savedCount > 0) LivePreviewPane.NotifyBufferChanged(_documentManager.ActiveDocument?.FilePath, isSave: true);
         _ = EditorHost.RefreshGitDiffAsync();
         _ = SourceControlPane.RefreshAsync();
     }
@@ -1032,7 +1057,7 @@ public partial class MainWindow : Window
 
             if (_isLivePreviewOpen) UpdateLivePreview();
             UpdateMarkdownPreviewButton();
-            UpdateDiagnostics();
+            ScheduleDiagnosticsUpdate();
             _fileWatcherService.SyncWatchedFiles();
         }
         else
@@ -1138,7 +1163,7 @@ public partial class MainWindow : Window
             {
                 UpdateDocumentStatusUI(doc);
                 if (_isLivePreviewOpen) UpdateLivePreview();
-                UpdateDiagnostics();
+                ScheduleDiagnosticsUpdate();
             }
         });
     }
@@ -1177,7 +1202,7 @@ public partial class MainWindow : Window
             _pendingConflict = null;
             StatusMessage.Text = $"Reloaded '{doc.FileName}' from disk";
             if (_isLivePreviewOpen) UpdateLivePreview();
-            UpdateDiagnostics();
+            ScheduleDiagnosticsUpdate();
         }
     }
 
@@ -1395,14 +1420,14 @@ public partial class MainWindow : Window
 
     private void OnAboutClick(object sender, RoutedEventArgs e)
     {
-        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "6.0.0";
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "6.3.0";
         MessageBox.Show(this,
             $"RecluseEdit v{version}\n\n" +
             "A fast, modern code editor optimized for web applications.\n\n" +
             "Key Features:\n" +
             "• Multi-Model AI Hub & Code Review (Ctrl+Alt+A, Ctrl+Shift+R, Ctrl+I)\n" +
             "• Extensible Theme System & SDK API with 9 Creative Themes (Ctrl+K, Ctrl+T)\n" +
-            "• Chromium-Powered Live Web & Markdown Preview (Ctrl+Shift+V)\n" +
+            "• Inbuilt Multi-Tab Chromium Browser & Project-Aware Live Render Engine (Ctrl+Shift+V)\n" +
             "• Document Formatting & Linting Pipeline (Shift+Alt+F)\n" +
             "• Project Scaffolding Wizard (Ctrl+Shift+N)\n" +
             "• Integrated Web Developer Console & Problems Dock\n" +
@@ -1434,6 +1459,7 @@ public partial class MainWindow : Window
         try
         {
             var result = await _updateService.CheckForUpdatesAsync(isManual: false);
+            _latestUpdateCheckResult = result;
             if (result.IsUpdateAvailable)
             {
                 _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
@@ -1452,7 +1478,8 @@ public partial class MainWindow : Window
 
     private void OnCheckForUpdatesClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new UpdateDialog(_updateService)
+        var preloaded = ReferenceEquals(sender, StatusUpdateAvailable) ? _latestUpdateCheckResult : null;
+        var dlg = new UpdateDialog(_updateService, preloaded)
         {
             Owner = this
         };
@@ -1690,6 +1717,7 @@ public partial class MainWindow : Window
         _isLivePreviewOpen = explicitState ?? !_isLivePreviewOpen;
         MenuLivePreview.IsChecked = _isLivePreviewOpen;
         BtnLivePreview.IsChecked = _isLivePreviewOpen;
+        BtnActivityBrowser.Tag = _isLivePreviewOpen ? "Active" : null;
         UpdateMarkdownPreviewButton();
 
         if (_isLivePreviewOpen)
@@ -1743,7 +1771,70 @@ public partial class MainWindow : Window
 
         var ext = Path.GetExtension(doc.FilePath)?.ToLowerInvariant() ?? "";
         bool isMarkdown = doc.Language.Id == "markdown" || ext is ".md" or ".markdown";
-        LivePreviewPane.UpdateContent(EditorHost.UnderlyingEditor.Text, doc.FilePath ?? string.Empty, isMarkdown);
+        LivePreviewPane.PreviewFileOrProject(EditorHost.UnderlyingEditor.Text, doc.FilePath, isMarkdown, _workspaceManager.RootPath);
+    }
+
+    private string? ResolveOpenBuffer(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return null;
+        try
+        {
+            var full = Path.GetFullPath(filePath);
+            var openDoc = _documentManager.Documents.FirstOrDefault(d =>
+                !string.IsNullOrEmpty(d.FilePath) &&
+                string.Equals(Path.GetFullPath(d.FilePath), full, StringComparison.OrdinalIgnoreCase));
+
+            if (openDoc == null) return null;
+            if (openDoc == _documentManager.ActiveDocument)
+            {
+                return Dispatcher.Invoke(() => EditorHost.UnderlyingEditor.Text);
+            }
+            return openDoc.Document.Text;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void ScheduleDiagnosticsUpdate()
+    {
+        _diagnosticsDebounceTimer.Stop();
+        _diagnosticsDebounceTimer.Start();
+    }
+
+    private async Task UpdateDiagnosticsAsync()
+    {
+        _diagnosticsCts?.Cancel();
+        _diagnosticsCts?.Dispose();
+        _diagnosticsCts = new CancellationTokenSource();
+        var token = _diagnosticsCts.Token;
+
+        var doc = _documentManager.ActiveDocument;
+        if (doc == null)
+        {
+            ProblemsPane.ClearProblems();
+            EditorHost.ClearDiagnostics();
+            return;
+        }
+
+        var text = EditorHost.UnderlyingEditor.Text;
+        var langId = doc.Language.Id;
+        var filePath = doc.FilePath ?? string.Empty;
+
+        try
+        {
+            var items = await Task.Run(() => _diagnosticService.AnalyzeDocument(text, langId, filePath), token);
+            if (token.IsCancellationRequested || _documentManager.ActiveDocument != doc)
+                return;
+
+            ProblemsPane.SetProblems(items);
+            EditorHost.SetDiagnostics(items);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer edit
+        }
     }
 
     private void UpdateDiagnostics()
@@ -2031,6 +2122,38 @@ public partial class MainWindow : Window
 
     private void OnBadgeLicenseClicked(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenLicenseDialog();
 
+    private void OnWindowMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnWindowMaximizeRestoreClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnWindowCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnSearchPillClick(object sender, MouseButtonEventArgs e) => OpenCommandPalette("");
+
+    private void OnTabStripMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is ScrollViewer sv)
+        {
+            sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta);
+            e.Handled = true;
+        }
+    }
+
+    private void OnTabStripDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && e.OriginalSource is Grid or Border or ScrollViewer)
+        {
+            CreateNewFile();
+        }
+    }
+
+    private void OnActivityBrowserClick(object sender, RoutedEventArgs e) => ToggleLivePreview();
+
+    private void OnActivityTerminalClick(object sender, RoutedEventArgs e) => ToggleTerminal();
+
     // ─────────────────────────────────────────────────────────────────────────
 
     protected override void OnClosing(CancelEventArgs e)
@@ -2056,6 +2179,10 @@ public partial class MainWindow : Window
             }
         }
 
+        _diagnosticsDebounceTimer.Stop();
+        _diagnosticsCts?.Cancel();
+        _diagnosticsCts?.Dispose();
+        LivePreviewPane.Shutdown();
         TerminalPane.CloseAllTerminals();
         _fileWatcherService?.Dispose();
         _licenseService?.Dispose();

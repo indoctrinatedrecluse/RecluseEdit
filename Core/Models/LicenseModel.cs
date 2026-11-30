@@ -149,7 +149,7 @@ public sealed class LicensorActivateRequest
     [JsonPropertyName("hwid")]         public string Hwid        { get; set; } = string.Empty;
     [JsonPropertyName("machine_name")] public string MachineName { get; set; } = string.Empty;
     [JsonPropertyName("platform")]     public string Platform    { get; set; } = "windows-amd64";
-    [JsonPropertyName("app_version")]  public string AppVersion  { get; set; } = "6.2.1";
+    [JsonPropertyName("app_version")]  public string AppVersion  { get; set; } = "6.3.0";
 }
 
 public sealed class LicensorActivateResponse

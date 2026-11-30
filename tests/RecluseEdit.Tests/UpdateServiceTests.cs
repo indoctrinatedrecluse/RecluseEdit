@@ -1,3 +1,5 @@
+using System.IO;
+using System.IO.Compression;
 using RecluseEdit.Core.Models;
 using RecluseEdit.Core.Services;
 
@@ -141,6 +143,93 @@ public class UpdateServiceTests
     {
         Assert.IsNotNull(MainWindow.CheckForUpdatesCommand);
         Assert.AreEqual("Check for Updates", MainWindow.CheckForUpdatesCommand.Text);
+    }
+
+    [TestMethod]
+    public void ParseGitHubReleaseJson_ParsesAssetSha256Digest()
+    {
+        var json = """
+        {
+          "tag_name": "v6.3.0",
+          "name": "RecluseEdit v6.3.0",
+          "body": "Release notes",
+          "html_url": "https://github.com/indoctrinatedrecluse/RecluseEdit/releases/tag/v6.3.0",
+          "assets": [
+            {
+              "name": "RecluseEdit-windows-v6.3.0.zip",
+              "browser_download_url": "https://example.com/RecluseEdit-windows-v6.3.0.zip",
+              "size": 10485760,
+              "digest": "sha256:abcdef1234567890"
+            }
+          ]
+        }
+        """;
+
+        var result = UpdateService.ParseGitHubReleaseJson(json, "6.2.1");
+
+        Assert.IsTrue(result.IsUpdateAvailable);
+        Assert.IsNotNull(result.Asset);
+        Assert.AreEqual("abcdef1234567890", result.Asset.Sha256Checksum);
+    }
+
+    [TestMethod]
+    public void VerifyPackageIntegrity_ValidatesZipContentsAndSha256()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "RecluseEdit_UpdateVerify_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var validZip = Path.Combine(tempDir, "valid.zip");
+            using (var archive = ZipFile.Open(validZip, ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("RecluseEdit.exe");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("stub-exe-content");
+            }
+
+            var (ok, sha256, err) = UpdateService.VerifyPackageIntegrity(validZip, UpdateAssetType.ZipArchive);
+            Assert.IsTrue(ok, err);
+            Assert.IsFalse(string.IsNullOrEmpty(sha256));
+
+            var (okMatch, _, _) = UpdateService.VerifyPackageIntegrity(validZip, UpdateAssetType.ZipArchive, sha256);
+            Assert.IsTrue(okMatch);
+
+            var (okMismatch, _, mismatchErr) = UpdateService.VerifyPackageIntegrity(validZip, UpdateAssetType.ZipArchive, "0000deadbeef");
+            Assert.IsFalse(okMismatch);
+            Assert.Contains("mismatch", mismatchErr!);
+
+            var invalidZip = Path.Combine(tempDir, "missing_exe.zip");
+            using (var archive = ZipFile.Open(invalidZip, ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("README.md");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("hello");
+            }
+
+            var (hasExeOk, _, missingErr) = UpdateService.VerifyPackageIntegrity(invalidZip, UpdateAssetType.ZipArchive);
+            Assert.IsFalse(hasExeOk);
+            Assert.Contains("RecluseEdit.exe", missingErr!);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [TestMethod]
+    public void GenerateUpdaterScriptContent_IncludesRetriesAndLogging()
+    {
+        var script = UpdateService.GenerateUpdaterScriptContent(
+            targetDir: @"C:\Apps\RecluseEdit",
+            sourceDir: @"C:\Temp\staged\RecluseEdit",
+            parentPid: 9999,
+            exePath: @"C:\Apps\RecluseEdit\RecluseEdit.exe",
+            cleanupStagedDir: @"C:\Temp\staged",
+            cleanupZipPath: @"C:\Temp\RecluseEdit-windows-v6.3.0.zip");
+
+        Assert.Contains("updater.log", script);
+        Assert.Contains("$attempt = 1; $attempt -le 5", script);
+        Assert.Contains(@"C:\Temp\RecluseEdit-windows-v6.3.0.zip", script);
     }
 }
 

@@ -590,6 +590,20 @@ public class ThemeManager
         SetBrush("TerminalBg", c.TerminalBg);
         SetBrush("TerminalFg", c.TerminalFg);
 
+        // Derived modern ScrollBar thumbs
+        try
+        {
+            var fgMuted = (Color)ColorConverter.ConvertFromString(c.FgMuted);
+            var thumb = new SolidColorBrush(Color.FromArgb(110, fgMuted.R, fgMuted.G, fgMuted.B));
+            thumb.Freeze();
+            res["ScrollBarThumbBg"] = thumb;
+
+            var thumbHover = new SolidColorBrush(Color.FromArgb(190, fgMuted.R, fgMuted.G, fgMuted.B));
+            thumbHover.Freeze();
+            res["ScrollBarThumbHoverBg"] = thumbHover;
+        }
+        catch { }
+
         // Custom extension tokens
         if (c.CustomTokens != null)
         {

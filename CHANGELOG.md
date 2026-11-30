@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [6.3.0] - 2026-11-30
+
+### 🎨 Modernized & Snappier IDE Interface
+
+- **Custom Frameless Window Chrome & Integrated Title Bar (`MainWindow.xaml`, `DarkTheme.xaml`, `ThemeManager.cs`)**:
+  - Replaced legacy Win32 chrome with a custom theme-synchronized `WindowChrome` title bar featuring the app logo, compact menu bar, clickable **Quick Command Search Pill** (<kbd>Ctrl+P</kbd>), license tier badge, and sleek Minimize / Maximize-Restore / Close caption controls.
+- **Vector Activity Bar & Unified Theme Control Styling (`DarkTheme.xaml`, `ThemeManager.cs`)**:
+  - Upgraded the Activity Bar with vector `Path` icons (`Explorer`, `Source Control`, `Inbuilt Browser`, `Terminal`, `Themes`, `Extensions`) and a 3px active accent bar.
+  - Added theme-aware thin pill `ScrollBar` styling, `ToolbarToggleButtonStyle` for flat dark/themed toolbar toggles, rounded active top-accent editor tabs with mouse-wheel horizontal scrolling and double-click new tab creation, and a modernized welcome dashboard overlay.
+- **Typing & UI Performance Optimizations (`MainWindow.xaml.cs`, `WebConsoleControl.xaml`)**:
+  - Converted document diagnostics to a **220ms debounced async pipeline** (`Task.Run`) off the UI thread, eliminating keystroke lag on large or complex buffers.
+  - Enabled UI virtualization (`VirtualizationMode="Recycling"`) across `TreeView` and `WebConsoleControl`.
+
+### 🌐 Full-Featured Inbuilt Chromium Developer Browser
+
+- **Multi-Tab Chromium Browser (`LivePreviewControl.xaml`, `LivePreviewControl.xaml.cs`)**:
+  - Added multi-tab browser navigation where each tab hosts an isolated `WebView2` instance preserving DOM state, cookies, HMR sockets, and Back/Forward history (`+` new tab, middle-click close, `target="_blank"` opens in new tab).
+  - Editable **Omnibox / Address Bar** with mode/security indicator pills (`Dev Live`, `Local`, `HTTPS`, `HTTP`, `Markdown`), loading progress bar, relative project route entry (`/about`, `/dashboard`), **Routes & Bookmarks Dropdown (`▾`)**, and bookmarking (`☆`/`★`).
+- **Developer Tools, Emulation & Interactive JS Console (`LivePreviewBridge.cs`, `WebConsoleControl.xaml.cs`)**:
+  - Responsive device presets (`Full`, `375×812`, `414×896`, `768×1024`, `1280×800`) with **Rotate (`↻`)** swap, zoom controls (`50%`–`200%`), **`prefers-color-scheme` emulation**, **In-Page Find Bar (`🔍`)**, **PNG Screenshot capture (`📷`)**, **Chromium DevTools (`🛠`)**, and collapsible **Dev Server Output Logs Drawer (`📜 Logs`)**.
+  - Automatic `AddScriptToExecuteOnDocumentCreatedAsync` bridge capturing `console.*`, runtime errors, unhandled rejections, and HTTP/fetch errors alongside an interactive **`❯` JavaScript Console REPL** with Up/Down history.
+
+### 🚀 Project-Aware Live Render Engine
+
+- **Framework & Package Manager Auto-Detection (`ProjectFrameworkDetector.cs`, `ProjectPreviewModels.cs`)**:
+  - Detects **Angular** (`ng serve` / `npm start`), **React / Vite / Vue / Next.js / Nuxt / SvelteKit / Astro / Remix** (`npm`, `pnpm`, `yarn`, or `bun` inferred from lockfiles), **Flutter Web** (`flutter run -d web-server` with Hot Reload `'r'`), **Laravel** (`php artisan serve`), **PHP** (`php -S`), **ASP.NET Core / Blazor** (`dotnet watch run`), **Django / FastAPI / Flask / Streamlit**, **Rails**, **Rust Trunk**, and **Go Web**.
+- **Automatic Page-to-Route Navigation**:
+  - Resolves open files inside a project directly to their running URL routes across Next.js App/Pages Routers, SvelteKit, Astro, Nuxt, Angular (`*.routes.ts`), React/Vue Routers, Laravel `routes/web.php`, and static multi-page HTML/PHP projects when **🔗 Sync** is active.
+- **Built-in Live Project HTTP Server & Dev Server Manager (`ProjectHttpServer.cs`, `DevServerManager.cs`)**:
+  - Zero-dependency `HttpListener` server serving entire static/multi-file projects over `http://127.0.0.1:<port>/` with **live unsaved editor buffer overlay**, CSS hot-swap / HTML live-reload polling, clean URL fallback, CORS headers, and path-traversal protection.
+  - Managed CLI dev-server lifecycle with ANSI stripping, automatic listening URL detection, error log surfacing, and full child process-tree shutdown on exit.
+
+### 🔄 Auto-Updater Improvements (`UpdateService.cs`, `UpdateDialog.xaml.cs`, `UpdateInfo.cs`)
+
+- **Atomic Download, Speed Reporting & Integrity Verification**:
+  - Downloads `.partial` temp files atomically before rename, fixes decimal MB formatting and adds real-time `KB/s` / `MB/s` speed reporting (including chunked responses without `Content-Length`).
+  - Validates downloaded ZIP archives (`RecluseEdit.exe` presence check) and verifies/computes **SHA-256 checksums** displayed before restart.
+- **Stale Cache Invalidation & Hardened Patch Script**:
+  - Invalidates cached update notifications automatically once the running version catches up or changes.
+  - Added retry-loop error handling, `updater.log` diagnostics, and full staging + archive cleanup in the detached PowerShell runner.
+  - Fixed `UpdateDialog` handling when a GitHub release has `Asset == null` (opens release page instead of falsely showing "Up to Date").
+
+### 🐛 Quality & Stability Fixes
+
+- Wired live `IWorkspaceContext.SelectedText` delegate in `WorkspaceContext`, fixed exact/compound filename syntax detection (`artisan`, `Gemfile`, `go.mod`, `.blade.php`, `.html.erb`), skipped comments & trailing commas in JSON/JSONC diagnostics, trimmed ConPTY outer quotes in `TerminalSession`, normalized paths in `UniversalFoldingStrategy`, added 2.5s `Ctrl+K` chord timeout, wired AI Code Review context menu, added `@` symbol mode hint in Command Palette, expanded Open/Save file filters, and updated the Keyboard Shortcuts catalog.
+
+---
+
 ## [6.2.1] - 2026-09-28
 
 ### 🐛 Hotfix: License Activation, UI Overlap, and Trial Mode Gating

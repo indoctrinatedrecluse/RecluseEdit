@@ -69,7 +69,7 @@ public partial class UpdateDialog : Window
             return;
         }
 
-        if (result.IsUpdateAvailable && result.Asset != null)
+        if (result.IsUpdateAvailable)
         {
             TxtReleaseTitle.Text = string.IsNullOrWhiteSpace(result.ReleaseTitle)
                 ? $"RecluseEdit v{result.LatestVersion}"
@@ -77,12 +77,16 @@ public partial class UpdateDialog : Window
 
             TxtCurrentVersionBadge.Text = $"v{result.CurrentVersion}";
             TxtLatestVersionBadge.Text = $"v{result.LatestVersion}";
-            TxtAssetSize.Text = result.Asset.FormattedSize;
+            TxtAssetSize.Text = result.Asset?.FormattedSize ?? "GitHub Release";
             TxtReleaseNotes.Text = string.IsNullOrWhiteSpace(result.ReleaseNotes)
                 ? "No detailed release notes provided for this release."
                 : result.ReleaseNotes;
 
             SetState(DialogState.Available);
+            if (result.Asset == null)
+            {
+                BtnPrimary.Content = "Open Release Page";
+            }
         }
         else
         {
@@ -95,21 +99,29 @@ public partial class UpdateDialog : Window
     {
         if (_currentState == DialogState.Available)
         {
-            if (_checkResult?.Asset == null) return;
+            if (_checkResult?.Asset == null)
+            {
+                OnViewOnGitHubClick(sender, e);
+                return;
+            }
 
             SetState(DialogState.Downloading);
             _cts = new CancellationTokenSource();
 
             var progress = new Progress<UpdateProgressReport>(report =>
             {
+                PbDownloadProgress.IsIndeterminate = report.TotalBytes <= 0;
                 PbDownloadProgress.Value = report.Percentage;
                 TxtDownloadStatus.Text = report.StatusMessage;
-                TxtDownloadPercentage.Text = $"{report.Percentage:0}%";
+                TxtDownloadPercentage.Text = report.TotalBytes > 0 ? $"{report.Percentage:0}%" : "...";
             });
 
             try
             {
                 _downloadedFilePath = await _updateService.DownloadUpdateAsync(_checkResult.Asset, progress, _cts.Token);
+                TxtVerifiedSha256.Text = !string.IsNullOrEmpty(_checkResult.Asset.Sha256Checksum)
+                    ? $"SHA-256: {_checkResult.Asset.Sha256Checksum}"
+                    : string.Empty;
                 SetState(DialogState.ReadyToInstall);
             }
             catch (OperationCanceledException)
